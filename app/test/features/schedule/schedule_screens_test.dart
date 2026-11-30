@@ -1,0 +1,112 @@
+import 'package:dio/dio.dart';
+import 'package:ehime_navi_app/app/main_navigation_providers.dart';
+import 'package:ehime_navi_app/features/schedule/reservation_list_screen.dart';
+import 'package:ehime_navi_app/features/schedule/schedule_providers.dart';
+import 'package:ehime_navi_app/features/schedule/schedule_screen.dart';
+import 'package:ehime_navi_app/models/reservation.dart';
+import 'package:ehime_navi_app/repositories/repository_providers.dart';
+import 'package:ehime_navi_app/repositories/reservation_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:table_calendar/table_calendar.dart';
+
+import '../support/harness.dart';
+
+class _FakeReservationRepository extends ReservationRepository {
+  _FakeReservationRepository() : super(Dio());
+
+  final List<String> cancelled = [];
+
+  @override
+  Future<ReservationReceipt> cancel(String reservationId) async {
+    cancelled.add(reservationId);
+    return ReservationReceipt(reservationId: reservationId, status: 'cancelled');
+  }
+}
+
+Reservation _reservation(String id, String title, DateTime date) => Reservation(
+  reservationId: id,
+  eventId: 'evt_$id',
+  eventTitle: title,
+  reservedDate: date,
+  status: 'active',
+);
+
+void main() {
+  setUpAll(() => initializeDateFormatting('ja_JP'));
+
+  final today = DateTime.now();
+  final todayDate = DateTime(today.year, today.month, today.day);
+  final reservations = [
+    _reservation('r1', '朝市まつり', todayDate),
+    _reservation('r2', '親子工作教室', todayDate.add(const Duration(days: 1))),
+  ];
+
+  testWidgets('スケジュール: カレンダーと選択日の予約を表示し、表示時に schedule_opened を記録', (tester) async {
+    useTallScreen(tester);
+    final h = await TestHarness.create(
+      overrides: [
+        reservationsProvider.overrideWith((ref) async => reservations),
+      ],
+    );
+    h.container.read(selectedTabProvider.notifier).select(MainTab.schedule);
+
+    await tester.pumpWidget(h.app(const ScheduleScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TableCalendar<Reservation>), findsOneWidget);
+    expect(find.text('朝市まつり'), findsOneWidget);
+    expect(find.text('親子工作教室'), findsNothing, reason: '選択日(今日)の予約だけ');
+    expect(h.logsOf('schedule_opened'), hasLength(1));
+    expect(h.logsOf('schedule_opened').single['payload'], {
+      'reservationCount': 2,
+    });
+  });
+
+  testWidgets('スケジュール: 予約が無い日は空表示', (tester) async {
+    useTallScreen(tester);
+    final h = await TestHarness.create(
+      overrides: [reservationsProvider.overrideWith((ref) async => [])],
+    );
+
+    await tester.pumpWidget(h.app(const ScheduleScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('この日の予約はありません'), findsOneWidget);
+  });
+
+  testWidgets('予約一覧: キャンセルの確認 → cancel → reservation_cancelled', (tester) async {
+    final fake = _FakeReservationRepository();
+    final h = await TestHarness.create(
+      overrides: [
+        reservationsProvider.overrideWith((ref) async => reservations),
+        reservationRepositoryProvider.overrideWithValue(fake),
+      ],
+    );
+
+    await tester.pumpWidget(h.app(const ReservationListScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('朝市まつり'), findsOneWidget);
+    expect(find.text('親子工作教室'), findsOneWidget);
+    expect(h.logsOf('screen_view').single['payload'], {'screen': 'S-08'});
+
+    await tester.tap(find.text('キャンセル').first);
+    await tester.pumpAndSettle();
+    expect(find.text('予約をキャンセルしますか?'), findsOneWidget);
+
+    // 「戻る」では何も起きない。
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+    expect(fake.cancelled, isEmpty);
+
+    await tester.tap(find.text('キャンセル').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('キャンセルする'));
+    await tester.pumpAndSettle();
+
+    expect(fake.cancelled, ['r1']);
+    expect(h.logsOf('reservation_cancelled').single['payload'], {
+      'eventId': 'evt_r1',
+    });
+  });
+}

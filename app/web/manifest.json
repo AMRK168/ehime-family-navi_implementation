@@ -1,0 +1,36 @@
+{
+    "name": "えひめファミリーナビ",
+    "short_name": "えひめナビ",
+    "lang": "ja",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#F8F6FF",
+    "theme_color": "#7B61FF",
+    "description": "愛媛県のイベントを探して、予約・掲載できるアプリ(実証実験版)",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

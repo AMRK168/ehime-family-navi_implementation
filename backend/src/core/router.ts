@@ -1,0 +1,136 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { ADMIN_KEY_HEADER } from './constants.js';
+import type { AuthedCtx, Ctx, Deps } from './context.js';
+import * as adminSites from './handlers/adminSourceSites.js';
+import * as admin from './handlers/admin.js';
+import * as attributes from './handlers/attributes.js';
+import * as auth from './handlers/auth.js';
+import * as events from './handlers/events.js';
+import * as listerCodes from './handlers/listerCodes.js';
+import * as logs from './handlers/logs.js';
+import * as myListings from './handlers/myListings.js';
+import * as recommend from './handlers/recommend.js';
+import * as reservations from './handlers/reservations.js';
+import * as submissions from './handlers/submissions.js';
+import * as uploads from './handlers/uploads.js';
+import * as visits from './handlers/visits.js';
+import {
+  ApiError, badRequest, fail, forbidden, notFound, unauthorized,
+  type ApiRequest, type ApiResponse,
+} from './http.js';
+import { newId } from './ids.js';
+
+type Handler<C> = (c: C) => Promise<ApiResponse>;
+type Route =
+  | { method: string; path: string; auth: 'user'; handler: Handler<AuthedCtx> }
+  | { method: string; path: string; auth: 'none' | 'admin'; handler: Handler<Ctx> };
+
+// /events/recommend は /events/:eventId より先に置く。
+const ROUTES: Route[] = [
+  { method: 'POST', path: '/auth/guest', auth: 'none', handler: auth.guest },
+  { method: 'POST', path: '/auth/refresh', auth: 'none', handler: auth.refresh },
+
+  { method: 'GET', path: '/events', auth: 'user', handler: events.list },
+  { method: 'GET', path: '/events/recommend', auth: 'user', handler: recommend.recommend },
+  { method: 'GET', path: '/events/:eventId', auth: 'user', handler: events.detail },
+
+  { method: 'GET', path: '/reservations', auth: 'user', handler: reservations.list },
+  { method: 'POST', path: '/reservations', auth: 'user', handler: reservations.create },
+  { method: 'DELETE', path: '/reservations/:reservationId', auth: 'user', handler: reservations.cancel },
+
+  { method: 'GET', path: '/visits', auth: 'user', handler: visits.list },
+  { method: 'POST', path: '/visits', auth: 'user', handler: visits.create },
+  { method: 'DELETE', path: '/visits/:visitId', auth: 'user', handler: visits.remove },
+
+  { method: 'POST', path: '/submissions', auth: 'user', handler: submissions.create },
+  { method: 'POST', path: '/lister-codes/verify', auth: 'user', handler: listerCodes.verify },
+  { method: 'GET', path: '/my-listings', auth: 'user', handler: myListings.list },
+  { method: 'PUT', path: '/my-listings/:eventId', auth: 'user', handler: myListings.update },
+
+  { method: 'POST', path: '/uploads/presign', auth: 'user', handler: uploads.presign },
+  { method: 'PUT', path: '/attributes', auth: 'user', handler: attributes.put },
+  { method: 'POST', path: '/logs', auth: 'user', handler: logs.post },
+
+  { method: 'GET', path: '/admin/submissions', auth: 'admin', handler: admin.listSubmissions },
+  { method: 'POST', path: '/admin/submissions/:id/approve', auth: 'admin', handler: admin.approve },
+  { method: 'GET', path: '/admin/source-sites', auth: 'admin', handler: adminSites.list },
+  { method: 'POST', path: '/admin/source-sites', auth: 'admin', handler: adminSites.create },
+  { method: 'PUT', path: '/admin/source-sites/:siteId', auth: 'admin', handler: adminSites.update },
+  { method: 'DELETE', path: '/admin/source-sites/:siteId', auth: 'admin', handler: adminSites.remove },
+];
+
+function matchPath(pattern: string, path: string): Record<string, string> | null {
+  const p = pattern.split('/').filter(Boolean);
+  const a = path.split('/').filter(Boolean);
+  if (p.length !== a.length) return null;
+  const params: Record<string, string> = {};
+  for (let i = 0; i < p.length; i++) {
+    const seg = p[i] as string;
+    const actual = a[i] as string;
+    if (seg.startsWith(':')) {
+      try {
+        params[seg.slice(1)] = decodeURIComponent(actual);
+      } catch {
+        return null;
+      }
+    } else if (seg !== actual) {
+      return null;
+    }
+  }
+  return params;
+}
+
+function sha256(s: string): Buffer {
+  return createHash('sha256').update(s).digest();
+}
+
+/** ADMIN_API_KEY 未設定なら全拒否。長さの違いを漏らさないよう、ハッシュ同士を定数時間で比較する。 */
+function assertAdmin(req: ApiRequest, deps: Deps): void {
+  const expected = deps.config.adminApiKey;
+  const given = req.headers[ADMIN_KEY_HEADER];
+  if (!expected || !given || !timingSafeEqual(sha256(expected), sha256(given))) {
+    throw forbidden('運営用キーが無効です');
+  }
+}
+
+function parseBody(raw: string | undefined): unknown {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw badRequest('リクエストボディのJSONが不正です');
+  }
+}
+
+async function dispatch(req: ApiRequest, deps: Deps): Promise<ApiResponse> {
+  for (const route of ROUTES) {
+    if (route.method !== req.method) continue;
+    const params = matchPath(route.path, req.path);
+    if (!params) continue;
+
+    if (route.auth === 'admin') assertAdmin(req, deps);
+    if (route.auth === 'user' && !req.userId) throw unauthorized();
+
+    const ctx: Ctx = { req, deps, params, query: req.query, body: parseBody(req.body), userId: req.userId };
+    return route.auth === 'user' ? route.handler({ ...ctx, userId: req.userId as string }) : route.handler(ctx);
+  }
+  throw notFound('このAPIは存在しません');
+}
+
+/** 実行環境に依存しない入口。ローカルサーバーも Lambda もこれを呼ぶ。 */
+export async function handle(req: ApiRequest, deps: Deps): Promise<ApiResponse> {
+  const requestId = req.requestId ?? newId('req');
+  let res: ApiResponse;
+  try {
+    res = await dispatch(req, deps);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      res = fail(err.code, err.status, err.message);
+    } else {
+      console.error(`[${requestId}] unhandled error:`, err);
+      res = fail('INTERNAL_ERROR', 500, '通信に失敗しました。時間をおいてもう一度お試しください');
+    }
+  }
+  if (res.status >= 400) return res;
+  return { status: res.status, body: { ...(res.body as Record<string, unknown>), meta: { requestId } } };
+}

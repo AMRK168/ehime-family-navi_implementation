@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+
+import '../../../models/event.dart';
+import '../../common/format/date_format.dart';
+import '../../common/format/category_labels.dart';
+import 'external_launcher.dart';
+import 'info_row.dart';
+
+/// 日時・場所・カテゴリ・説明・電話の一覧。欠けた項目(`missingFields` か値なし)は「—」。
+/// 不確かな値を断言しないため、`missingFields` に挙がっている項目は値があっても出さない。
+class EventInfoSection extends StatelessWidget {
+  const EventInfoSection({super.key, required this.event});
+
+  final Event event;
+
+  bool _missing(String field) => event.missingFields.contains(field);
+
+  String _text(String? value, String field) {
+    if (_missing(field) || value == null || value.trim().isEmpty) {
+      return kNoValue;
+    }
+    return value;
+  }
+
+  String _period() {
+    final hasStart = !_missing('startDate') && event.startDate != null;
+    final hasEnd = !_missing('endDate') && event.endDate != null;
+    return formatEventPeriod(
+      hasStart ? event.startDate : null,
+      hasEnd ? event.endDate : null,
+    );
+  }
+
+  Future<void> _call(BuildContext context, String phone) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await ExternalLauncher.dial(phone)) {
+      messenger.showSnackBar(const SnackBar(content: Text('電話アプリを開けませんでした')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final category = event.category;
+    final phone = event.contactPhone;
+    return Column(
+      children: [
+        InfoRow(icon: Icons.event_outlined, label: '日時', value: _period()),
+        InfoRow(
+          icon: Icons.place_outlined,
+          label: '場所',
+          value: _text(event.locationName, 'locationName'),
+        ),
+        InfoRow(
+          icon: Icons.category_outlined,
+          label: 'カテゴリ',
+          value: category == null || category.isEmpty
+              ? kNoValue
+              : categoryLabelOf(category),
+        ),
+        if (phone != null && phone.isNotEmpty)
+          InfoRow(
+            icon: Icons.phone_outlined,
+            label: '電話',
+            value: phone,
+            onTap: () => _call(context, phone),
+          ),
+        InfoRow(
+          icon: Icons.notes_outlined,
+          label: '説明',
+          value: _text(event.description, 'description'),
+        ),
+      ],
+    );
+  }
+}

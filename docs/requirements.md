@@ -1,0 +1,182 @@
+# えひめファミリーナビ v2 — 要件定義書(実装用)
+
+> バージョン: 1.0.0 / 作成日: 2026-11-09
+> 位置づけ: [`specs/`](specs/) の v2 仕様書群を「実装単位」に落とした要件定義。実装はこの書と `specs/` の仕様書に従う。
+> 前回アプリ(コンテスト提出版。このリポジトリには含めない)は全体像の参考に留め、**コードは流用せず1から構築**する(screen_spec_v2 合意事項10)。
+
+---
+
+## 1. 仕様書の優先順位
+
+食い違いがある場合は次の順で解釈する。
+
+1. 本書(第3章「決定事項」、第6章「契約の補足・変更」)
+2. `specs/api_contract_v2.md`(フロント・バックの契約)
+3. `specs/screen_spec_v2.md` / `specs/backend_spec_v2.md` / `specs/measurement_spec_v2.md`
+4. `specs/coding_guidelines_v2.md` / `specs/design_spec_v2.md`
+5. `specs/analysis_as_is.md`(現状記録。要件ではない)
+
+## 2. 目的とスコープ
+
+実証実験(約6ヶ月)向けの「検証装置」を作る。検証する問いは `measurement_spec_v2.md` の Q1〜Q5。
+
+**作る(Phase 1)**: ゲスト自動ログイン、ホーム/検索4種、イベント詳細(予約・来訪記録)、スケジュール/予約一覧、イベント掲載申請、承認コード登録、掲載管理、封鎖ページ2種(LINE/Instagram誘導)、設定、利用者属性、行動ログ計測、イベント自動収集(Gemini)、運営用API。
+
+**作らない**: ポイント、チェックイン/QR読取、発信権、SNS(LocaLens)実機能、チャット/グループ実機能、事業者ダッシュボード、Instagram連携、通知のフル実装、アカウント種別、Mock層・Mock/本番切替フラグ。封鎖機能は「バックエンド機構を持たない」こと(S-12/S-13はAPIを呼ばない)。
+
+## 3. 決定事項(未確定事項の既定案)
+
+| # | 項目 | 決定 | 変更が必要なら |
+|---|---|---|---|
+| D1 | 承認状態の管理 | 承認コード方式(端末に掲載者コードを保存して判定) | screen_spec 7章 未確定1 |
+| D2 | Phase 2(SNS/チャット) | 今回は作らない。封鎖ページのみ | 未確定2 |
+| D3 | 掲載管理タブの出現 | **コード登録成功後**に出現(申請完了時点では出さない) | 未確定3 |
+| D4 | 連絡先電話番号 | **必須**(screen_spec 1章/5章の「任意」は誤記。S-09・backend・contract に統一) | — |
+| D5 | AI推薦の方式 | サーバー側ルールベース(開催日の近さ・カテゴリ一致・情報完全度・ユーザー掲載優遇)。個人情報は使わず、任意の匿名属性(興味カテゴリ)のみ加点に使う。LLMは推薦には使わない | 精度が足りなければ実験中に改善 |
+| D6 | デザイン | `docs/specs/design/app_theme_reference.dart` を `app/lib/app/theme.dart` に移植。紫×コーラル、標準 NavigationBar(高さ90) | design_spec 6.5 |
+| D7 | 収集AI | Gemini(AWS外)。モデルIDは環境変数 `GEMINI_MODEL`(既定 `gemini-3.5-flash`)。Bedrock・VPC・NAT は使わない | backend_spec 8.5.6 |
+| D8 | 画像配信 | S3 + CloudFront(OAC)。`imageUrl = ASSET_BASE_URL + "/" + imageKey` | — |
+| D9 | API Gateway | HTTP API + JWT Authorizer(Cognito)。`/auth/*` と `/admin/*` は Authorizer なし。ブラウザ版のため CORS を許可(オリジン `*`、Authorization / Content-Type / X-Lister-Code) | — |
+| D10 | 対象プラットフォーム | **ブラウザ専用(Flutter Web)**。Android / iOS 向けの設定・コードは持たない(スマホアプリ版は作らない)。PC幅では中央の縦長カラム(最大600px)に収める | 2026-11-09 にプロジェクトオーナーが決定(スマホアプリ版は作らない) |
+| D11 | Web配信 | S3(非公開)+ CloudFront(OAC)。`app/build/web` があれば `cdk deploy` が一緒にアップロード | — |
+
+## 4. 成果物と構成
+
+```
+(リポジトリのルート)
+├── README.md            概要・構成・起動手順
+├── docs/requirements.md 本書
+├── backend/             TypeScript(Node 22)。API本体・イベント収集・ローカルAPIサーバー
+├── infra/               AWS CDK(TypeScript)。県支給アカウント向け
+└── app/                 Flutter(Dart)。coding_guidelines_v2 のディレクトリ構成に従う
+```
+
+### 4.1 バックエンド方針
+- ビジネスロジックは**実行環境に依存しない1系統**。`handle(request) → response` の純粋関数的な入口を持ち、ローカルHTTPサーバーとAWS Lambdaは薄いアダプタとして同じ入口を呼ぶ。
+- データ層は `Table` インターフェース(get / put / query / scan / delete)を1つ定義し、実装は2つ(ローカル=JSONファイル、AWS=DynamoDB)。業務ロジックは `Table` にのみ依存する。
+- 認証は `AuthProvider` インターフェース。ローカル=HMAC署名の簡易トークン、AWS=Cognito。
+- ローカルサーバーは `http://localhost:3000`、データは `backend/.local-data/`(git管理外)。
+- 秘密値(Gemini APIキー、運営APIキー等)はコードに書かず環境変数で受ける。
+
+### 4.2 フロント方針
+- `coding_guidelines_v2.md` の構成・分割ルール(1ファイル400行上限、画面ごとに役割分割)を厳守。
+- 状態管理は Riverpod のみ。遷移は `Navigator` + `MaterialPageRoute`。
+- API呼び出しは `repositories/` に集約し、Dio は `core/api/api_client.dart` で単一生成。接続先は `--dart-define=API_BASE_URL=...` の1箇所のみ(既定 `http://localhost:3000`)。
+- ユーザーIDは `currentUserIdProvider` 1箇所。
+
+## 5. 機能要件
+
+### 5.1 フロント(画面ID = screen_spec_v2.md)
+
+| ID | 画面 | 要件の要点 |
+|---|---|---|
+| S-00 | StartupScreen | 保存トークン確認 → なければ `/auth/guest`、あれば `/auth/refresh` で復元、失敗時は再発行 → ホームへ。ログイン画面は存在しない |
+| S-01 | HomeScreen | オススメ新着(`/events/recommend`)、2×2検索グリッド、ガイドカード。ポイント表示なし。設定アイコン(AppBar) |
+| S-02 | キーワード検索 | キーワードチップ+入力。あいまい検索(サーバー側で正規化・部分一致)。結果はイベントカード |
+| S-03 | 地図検索 | Googleマップ上でなぞって範囲指定 → ポリゴン外接矩形で `bbox` 取得 → クライアントで Ray Casting により多角形内を絞り込み |
+| S-04 | おすすめ検索 | `/events/recommend` の一覧 |
+| S-05 | 日付検索 | `table_calendar` で日付/期間指定 → `dateFrom/dateTo` |
+| S-06 | イベント詳細 | 詳細表示、天気ヒントは対象外(天気APIは今回未採用)、家族に共有トグル+共有QR、予約BottomSheet(DatePicker、掲載期限まで)、「行ってきた」(登録/取消、本人のみ非公開)、**AI収集イベントは出典リンク+AI注釈を常時表示**、`missingFields` は「—」表示、ユーザー掲載は注釈なし(掲載者が許可した場合のみ電話表示) |
+| S-07 | スケジュール | 予約済みイベントをカレンダー表示。予約すると自動反映 |
+| S-08 | 予約一覧 | 一覧とキャンセル(カレンダーからも除外) |
+| S-09 | EventSubmitScreen | イベント名・日時・場所・説明(必須)、画像(任意、presign→S3直PUT)、連絡先電話(必須+注記)、電話掲載可否ラジオ(必須)、申請→完了表示、「コードを登録」導線 |
+| S-10 | CodeRegisterSheet | コード入力 → `/lister-codes/verify` → 成功で端末保存し掲載管理タブを出す |
+| S-11 | MyListingsScreen | `/my-listings`(`X-Lister-Code`)、編集(タイトル・日時・場所・説明)。403ならコード削除しタブを隠す |
+| S-12 | GroupLockedScreen | 準備中表示+「LINEを開く」。**APIを呼ばない**(計測ログのみ) |
+| S-13 | LocaLensLockedScreen | 準備中表示+「Instagramを開く」。**APIを呼ばない**(計測ログのみ) |
+| S-14 | SettingsScreen | テーマ(ライト/ダーク)、ニックネーム(端末内のみ)、属性設定への導線、掲載者コード登録/削除、アプリ情報(バージョン・ライセンス・クラッシュログ・プライバシーポリシー)、データリセット |
+| S-15 | UserAttributeScreen | 家族構成・年代・愛媛県市町村・興味カテゴリ。全て任意の選択式。保存で `PUT /attributes`。掲載申請の連絡先とは一切結合しない |
+
+タブ構成: ホーム / スケジュール / グループ(封鎖) / LocaLens(封鎖) / イベント掲載 / [掲載管理=コード登録後のみ]。
+
+### 5.2 計測(measurement_spec_v2.md)
+- `core/analytics/` に集約。`log(eventType, payload)`、バッチ送信(10件または30秒、アプリ停止時にflush)、失敗時はローカルキューに保持して再送。
+- 2.1章のログ一覧を全て実装。`event_impression` は同一画面表示中の同一カードで1回。
+- 電話番号・氏名等は payload に入れない。サーバーも禁止キーを除去する。
+
+### 5.3 バックエンド(backend_spec_v2.md / api_contract_v2.md)
+- API: 契約の全エンドポイント+第6章の追加分。
+- イベント収集: `SourceSites` の `enabled=true` を対象に1日1回。`feed`(iCal直接解析、RSS/Atomは本文化してGemini)、`html`(本文抽出 → Gemini構造化出力)。8.5.7の4段構え(スキーマ、除外基準、0件許可、サーバー検証)を実装。ページ内容ハッシュが前回と同じならスキップ。robots.txt を尊重。一部サイトが失敗しても継続。実行結果を `CollectionRuns` と `SourceSites.lastResult` に記録。
+- 位置情報: 収集イベントの `locationName` は Google Geocoding API(キーは環境変数 `GOOGLE_GEOCODING_API_KEY`)で緯度経度を補完する。キーが無い・使えないときだけ国土地理院の住所検索(厳格版)にフォールバックする。取得の基準・保存期間は10章の No.24〜26。
+- 運営用API: 申請一覧・承認(コード発行+イベント公開+電話番号の掲載可否反映)・収集元サイトCRUD(`permissionType` 必須)。`X-Admin-Key` で保護。
+
+## 6. 契約の補足・変更(`api_contract_v2.md` への追記。本書が優先)
+
+1. **Event に任意項目を追加**: `createdAt`、`contactPhone`(`phonePublishAllowed=true` の掲載のみ)、`submissionStatus`(`/my-listings` のみ)。`latitude/longitude/startDate/endDate/description/locationName/imageUrl` は null 可(`completeness=partial` 用)。
+2. **`GET /events` の追加クエリ**: `sort=startDate|newest`(既定 `startDate` 昇順)。`dateFrom/dateTo` 指定が無い場合は**終了済みイベントを除外**する。`keyword` は空白区切りの AND、title/description/locationName/category を対象に全角半角・大小文字を正規化して部分一致。`bbox` は緯度経度が null のイベントを除外。
+3. **backend_spec 4章のAPI一覧に追加**: `/visits`(GET/POST/DELETE)、`/uploads/presign`。
+4. **ページング**: `cursor` は不透明文字列(実装はオフセットのbase64)。`limit` 既定20、最大50。
+5. **`POST /logs`**: 1回最大50件。`eventType` は measurement_spec 2.1 の一覧のみ受け付け、他は `VALIDATION_ERROR`。応答は `202`。
+6. **運営用API**:
+   - `GET /admin/submissions?status=` → `data: Submission[]`(連絡先を含む。運営確認用)
+   - `POST /admin/submissions/{id}/approve` → `data: { submissionId, status: "published", eventId, listerCode }`
+   - `GET/POST/PUT/DELETE /admin/source-sites`。POST は `name, url, fetchType, permissionType` 必須。
+   - 認証ヘッダ: `X-Admin-Key`。不一致は `403 FORBIDDEN`。
+7. **掲載者コード形式**: `LISTER-XXXX-XXXX`(紛らわしい文字 0/O/1/I を除く英数字)。`/lister-codes/verify` は失効コードを `404 NOT_FOUND`。
+8. **ローカル専用**: `PUT /_local/upload/{imageKey}` と `GET /_local/files/{imageKey}`(presign のローカル代替)。本番には存在しない。
+9. **予約**: `reservedDate` はイベントの開催期間内かつ `displayDeadline` 以内であること。違反は `400 VALIDATION_ERROR`。
+10. **認証エラー**: トークン不備は `401 UNAUTHORIZED`。`X-Lister-Code` 不備は `403 FORBIDDEN`。
+
+## 7. 非機能要件
+
+| 区分 | 要件 |
+|---|---|
+| 個人情報 | 氏名・メール・住所(番地)を取得しない。属性は市町村まで。連絡先と属性・ログを結合しない |
+| コスト | サーバーレス構成。収集は1日1回。Lambda は VPC 外。Bedrock 不使用。CloudWatch Logs 保持期間は短く(14日)。請求アラート(月$10)を CDK で作成 |
+| セキュリティ | HTTPS のみ。S3 は非公開(CloudFront OAC 経由)。運営APIは別鍵。秘密値は環境変数。入力は境界で検証 |
+| 保守性 | 1ファイル400行以内、重複クラス禁止、孤立ファイル禁止 |
+| 法的 | 封鎖ページはAPI不使用。AI収集イベントは常に出典+注釈。プライバシーポリシー(ドラフト)を設定に置き、「要法務確認」と明記 |
+
+## 8. 受け入れ基準
+
+1. `backend` で `npm run build`(型検査)が通り、`npm run dev` で起動して契約の全エンドポイントがローカルで動く。
+2. `app` で `flutter analyze` が警告ゼロ。全ファイル400行以内。
+3. ローカルAPIに対して、ゲスト発行 → 検索 → 予約 → 来訪記録 → 掲載申請 → 運営承認 → コード検証 → 掲載編集 の一連が通る。
+4. 重複予約が `409 DUPLICATE_RESERVATION`、必須欠落が `400 VALIDATION_ERROR`、無効トークンが `401` になる。
+5. 電話番号は `phonePublishAllowed=false` の公開イベントとログに現れない。
+6. `infra` の `cdk synth` が通る(デプロイはユーザー作業)。
+7. 収集の検証ロジック(日付・過去日・定例語・確信度・重複・必須項目)を、Gemini を呼ばずに確認できる。
+
+## 9. 実装できないこと・要ユーザー作業
+
+- Gemini の実呼び出し検証(APIキーが必要)。
+- Google Maps の実表示(APIキーが必要)。
+- AWS へのデプロイ(県アカウント認証情報、SES のメール認証)。
+- ブラウザ上での全画面の目視確認(ホーム画面のみ確認済み)。Safari / Firefox / スマホブラウザでの動作。
+- 収集元サイトの登録(許諾確認は運営作業)。
+
+---
+
+## 10. 実装で確定した補足(2026-11-09 実装完了時点)
+
+契約・仕様に明記が無く、実装で決めた事項。変更する場合はここを更新する。
+
+| # | 事項 |
+|---|---|
+| 1 | `POST /uploads/presign` は任意の `contentLength`(1〜5MB)を受け付け、渡された場合のみ署名条件にする。画像形式は jpeg / png / webp |
+| 2 | `POST /admin/submissions/{id}/approve` は任意の `latitude` / `longitude`(愛媛県の範囲内、両方指定のみ)を受け付ける。無ければ Google Geocoding(無ければ国土地理院)で補完し、失敗しても承認は成功(座標は null)。応答 `data` に `latitude` / `longitude` を含む |
+| 3 | 承認では常にコードを発行する(`issueCode` は参照しない)。承認後のイベントの `category` は `other` |
+| 4 | カテゴリ値: festival / exhibition / experience / market / performance / workshop / nature / food / sports / other。年代: 10s〜50s, 60s+。子の年齢帯: 0-3, 4-6, 7-12, 13-18。市町村は愛媛県の20市町の識別子(`backend/src/core/constants.ts`) |
+| 5 | 収集の定例語チェックはタイトルに「時間・受付・窓口・毎週・随時・平日・営業・開館」等を含むものを除外する。正当なタイトルが落ちる場合があるため、実験中に収集ログで確認して調整する |
+| 6 | iCal の `RRULE` を持つ定例イベントは収集対象外。robots.txt の取得失敗は「取得しない」側に倒す |
+| 7 | クラッシュログは端末内のみ(最大20件、サーバー送信なし) |
+| 8 | 天気ヒントは今回作らない。共有リンクの受信は 20 を参照(`ehime-navi://` 形式は使わない) |
+| 9 | 電話番号はフロントでは申請フォームのメモリ上のみで保持し、ログ・端末保存・属性に残さない。サーバー側もログ payload から禁止キーを除去する |
+| 10 | ブラウザ版の差分: LINE / Instagram は Web URL(`https://line.me/R/`、`https://www.instagram.com/`)を新しいタブで開く。地図は Google Maps JavaScript API を `web/config.js` の `mapsApiKey` で実行時に読み込む(キー空なら案内文)。`config.js` は git に載せず(雛形 `config.example.js`)、AWS ではデプロイ時の `MAPS_API_KEY` から infra が作る。地図上のボタンと描画は `pointer_interceptor` で包む。画像は CloudFront に CORS ヘッダを付けて配信 |
+| 11 | 収集の優先度(プロジェクトオーナー提案 2026-11-10): `priority` = top(毎日)/ high(4日に1回)/ standard(週1回、既定)/ low(2週に1回)。EventBridge は毎日起動し、実行時に「前回の収集完了から間隔が過ぎたサイト」だけを、優先度の高い順 → 遅れの大きい順に処理する。失敗・延期したサイトは lastCollectedAt を更新しないので、次回は遅れた分だけ先に回る |
+| 12 | Gemini の上限対応: 429 は再試行しない。日次上限(PerDay)または自前の1日の呼び出し上限(`GEMINI_DAILY_BUDGET`、既定18)に当たったら、そのサイトと残りを「延期」にして実行を止める。短時間の上限(rate)はそのサイトだけ延期し、3回続いたら止める。5xx のみ最大2回再試行。呼び出し間隔は最小 `GEMINI_MIN_INTERVAL_MS`(既定3000)。当日(JST)の実行済み呼び出し数を差し引くので、手動の再実行でも日次の枠を超えない。実行時間が9分を超えたら残りを延期 |
+| 13 | 延期の記録: `sourceSites.lastResult.status = "deferred"`(理由つき)と、`collectionRuns` の `sitesDeferred` / `deferred[]` / `stoppedReason` / `sitesNotDue` / `callBudget`。延期は失敗(`sitesFailed`)に数えない |
+| 14 | 運営API(`/admin/source-sites`)に `priority`(省略時 standard)を追加。一覧の各サイトに `intervalDays` と `suggestedPriority`(実績が3回未満は null。更新率と有益度から算出した目安で、自動では適用しない)が付く |
+| 15 | 除外基準に医療・行政サービス(健診・検診・健康診査・予防接種・納税・申請手続)を追加(タイトルで除外、`admin_service`)。子育てサロン・親子教室などの交流・体験は残す |
+| 16 | 収集元の登録: `backend/data/source-sites.json`(17件、自治体の公式ドメインのみ)を `npm run register-sites` で登録(同じURLは更新、`enabled` と実績は上書きしない)。観光協会など外部団体の6件は `source-sites.pending.json` に分け、県の許可確認後に移す |
+| 17 | 位置情報(2026-11-11 実測): 国土地理院の住所検索は施設名を知らず、未知の名前に県庁の座標、既知の市名に市の中心を返す。そのため国土地理院は『一致した住所が市町村より細かく、場所の文字列に含まれる』結果だけ採用する(フォールバック専用)。主な取得元は No.24 の Google Geocoding |
+| 18 | 本文化: 本文の開始行(『本文』『本文ここから』)より前の共通メニューを捨て、AIに渡す上限は20000文字(旧12000文字では宇和島市の本文が全て切れた) |
+| 19 | 除外基準に、議会・委員会の日程、入札・公募、職員採用、企業向け・事業者向けを追加 |
+| 20 | 共有(S-06): 「LINEで共有」で LINE の共有画面(`https://social-plugins.line.me/lineit/share?url=...&text=...`)を開く。リンクは『今開いているURL + `#/event/{eventId}`』(公開先が決まっていなくても正しく作れる)。リンクで開かれたら、起動画面 → タブシェルの後にそのイベントの詳細へ進む(`via=share`)。起動時のURLは `main()` の先頭で保持する(Flutter が起動後にURLを書き換えるため)。QRも同じリンク。ログ `event_shared`(target = line / copy)を追加。リンクのプレビューはアプリ全体の固定文(OGP)で、イベント名は共有メッセージ側に入れる |
+| 21 | おすすめ(D5 の拡張): 属性(興味カテゴリ・子どもの有無と年齢帯・お住まいの市町・年代)と参加履歴(来訪記録・有効な予約)を加点に使う。配点は `backend/src/core/personalization.ts`(合計100: 開催日25・完全度10・掲載8・興味15・子ども12・市町8・履歴18・年代4)。来訪済み・予約中は出さない。応答に `recommendReasons`(最大2つ)を付ける。外部のAIは使わない。配点は暫定 |
+| 22 | イベントに `municipality`(市町の識別子)を保存する(収集時は場所または収集元の名前から、承認時は場所から)。判定は場所の文字列からも行う |
+| 23 | プライバシーポリシー(ドラフト)に、参加の記録をおすすめに使うこと、LINE共有でリンクとイベント名をLINEに渡すことを追記 |
+| 24 | 座標の取得(Google Geocoding): 場所名を整形(括弧内・「周辺」「ほか」「等」「N階」などを除去、「・」「、」は最初の1つ、括弧内の市町名はヒント)し、先頭の結果だけを見る。採用は『施設・公園・自然地物・空港・駅』(establishment / point_of_interest / park / natural_feature / airport / transit_station)、または番地レベル(premise / subpremise / street_address で APPROXIMATE でない)で、愛媛県内、formatted_address に「愛媛県」を含むもの。市区町村・都道府県レベルの結果は採用しない(「見つからない」と同じ扱いで国土地理院にも回さない)。実測では坂の上の雲ミュージアム・道後温泉本館などが ROOFTOP で取れた。曖昧な地名(「〇〇市中心部」「市内各会場」)は付かない
+| 25 | Google の規約対応(Geocoding の緯度経度は30日までしか保存できない): `coordsSource`(google / gsi / manual)と `coordsAt` を保存し、google 由来の座標は21日で取り直し、28日で削除する(`place_id` は期限なしで保存可)。API は期限を過ぎた google 座標を null で出力する。運営が指定した座標(manual)と国土地理院(gsi)は期限なし。承認時に運営が座標を指定したら manual、自動取得なら google として保存する。収集の最後に保守処理(`sweepCoordinates`)が毎回走り、`npm run backfill-coordinates` で単独実行もできる
+| 26 | 課金・再試行: Google への問い合わせは1回の実行あたり上限(既定100、`GEOCODE_MAX_PER_RUN`)。同じ場所名は1回だけ問い合わせる(結果はキャッシュ)。取得できなかったイベントは `coordsTriedAt` を記録し、7日たつまで試さない(その後は開催前なら再試行する。一時障害での取り逃がし対策)。キーが無効(REQUEST_DENIED など)・上限超過のときは以降 Google を使わない。サーバー用キー(Geocoding のみ)とブラウザ用キー(Maps JavaScript API、リファラ制限)は必ず別にする
+| 27 | 地図検索(S-03)の初期表示: 範囲をなぞる前も、座標のある開催前のイベントのピンを愛媛県全体で表示する(最大200件)。なぞったら範囲内のものだけにする。プライバシーポリシー(ドラフト)に、場所名を Google に送ることを追記

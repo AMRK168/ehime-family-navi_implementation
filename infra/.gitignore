@@ -1,0 +1,7 @@
+node_modules
+cdk.out
+cdk.context.json
+# tsx で直接実行するため生成物は無いが、tsc を誤って出力付きで実行した場合に備える
+*.js
+*.d.ts
+!jest.config.js

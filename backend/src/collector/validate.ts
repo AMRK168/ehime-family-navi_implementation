@@ -1,0 +1,153 @@
+import { isRealDate } from '../core/dates.js';
+import type { Completeness } from '../core/types.js';
+
+// backend_spec 8.5.7 ④ サーバー側の二重検証。AIが isEvent=true と言っても鵜呑みにしない。
+// すべて純粋関数(ネットワーク・時刻・乱数に依存しない。今日の日付は引数で受ける)。
+
+export const CONFIDENCE_THRESHOLD = 0.6;
+export const MAX_DESCRIPTION_CHARS = 120;
+
+/** AI(または iCal 解析)が返す1件。形が崩れていても受けられるよう、検証関数は unknown を受ける。 */
+export interface ExtractedCandidate {
+  isEvent: boolean;
+  eventType: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  locationName?: string;
+  description?: string;
+  confidence: number;
+  sourceDetailUrl?: string;
+}
+
+export interface ValidEvent {
+  title: string;
+  startDate: string;
+  endDate: string;
+  locationName: string | null;
+  description: string | null;
+  category: string;
+  sourceDetailUrl: string | null;
+  completeness: Completeness;
+  missingFields: string[];
+}
+
+export type RejectReason =
+  | 'not_event'
+  | 'missing_title'
+  | 'invalid_start_date'
+  | 'invalid_end_date'
+  | 'past'
+  | 'recurring_term'
+  | 'admin_service'
+  | 'low_confidence';
+
+export type ValidationResult = { ok: true; event: ValidEvent } | { ok: false; reason: RejectReason; title: string };
+
+// 定例・案内を示す語。タイトルに1つでもあれば除外する。
+// 「時間」「受付」は通常のイベント説明にも出る語なので、説明文の判定には使わない。
+const TITLE_RECURRING_TERMS = ['時間', '受付', '窓口', '毎週', '毎日', '毎月', '随時', '平日', '営業', '開館', '開庁', '定休', '休館'];
+// 説明文では、定例だけを示す語が2種類以上あるときに除外する。
+const DESCRIPTION_RECURRING_TERMS = ['窓口', '毎週', '毎日', '随時', '平日', '営業', '開館', '開庁', '定休', '休館'];
+
+// 親子のお出かけ・交流ではなく、医療・行政手続き・議会・採用・企業向けにあたるものの語。タイトルに含まれていれば除外する。
+// (子育てサロン・親子教室・遊び場などの交流・体験は残す。方針はプロジェクトオーナーと合意済み 2026-11-10)
+const TITLE_ADMIN_SERVICE_TERMS = ['健診', '検診', '健康診査', '予防接種', 'ワクチン接種', '納税', '納付', '確定申告', '証明書の交付', '各種手続', '委員会日程', '審議会', '入札', '公募', '企業向け', '事業者向け', '採用試験', '職員採用'];
+
+const KNOWN_CATEGORIES = ['festival', 'exhibition', 'experience', 'market', 'performance', 'workshop', 'other'];
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function num(v: unknown): number {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string' && v.trim() !== '') return Number(v);
+  return Number.NaN;
+}
+
+export function hasRecurringTitle(title: string): boolean {
+  return TITLE_RECURRING_TERMS.some((t) => title.includes(t));
+}
+
+export function hasAdminServiceTitle(title: string): boolean {
+  return TITLE_ADMIN_SERVICE_TERMS.some((t) => title.includes(t));
+}
+
+export function hasRecurringDescription(description: string): boolean {
+  return DESCRIPTION_RECURRING_TERMS.filter((t) => description.includes(t)).length >= 2;
+}
+
+/** 1件を検証する。today は JST の YYYY-MM-DD。 */
+export function validateExtracted(raw: unknown, today: string): ValidationResult {
+  const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const title = str(o.title);
+  const reject = (reason: RejectReason): ValidationResult => ({ ok: false, reason, title });
+
+  if (o.isEvent !== true || o.eventType === 'not_an_event') return reject('not_event');
+  if (title === '') return reject('missing_title');
+
+  const startDate = str(o.startDate);
+  if (!isRealDate(startDate)) return reject('invalid_start_date');
+  const endDate = str(o.endDate) || startDate;
+  if (!isRealDate(endDate) || endDate < startDate) return reject('invalid_end_date');
+  if (endDate < today) return reject('past');
+
+  if (hasAdminServiceTitle(title)) return reject('admin_service');
+
+  const description = str(o.description).slice(0, MAX_DESCRIPTION_CHARS);
+  if (hasRecurringTitle(title) || hasRecurringDescription(description)) return reject('recurring_term');
+
+  const confidence = num(o.confidence);
+  if (!Number.isFinite(confidence) || confidence < CONFIDENCE_THRESHOLD) return reject('low_confidence');
+
+  const locationName = str(o.locationName);
+  const missingFields = [
+    ...(locationName === '' ? ['locationName'] : []),
+    ...(description === '' ? ['description'] : []),
+  ];
+  const eventType = str(o.eventType);
+  return {
+    ok: true,
+    event: {
+      title,
+      startDate,
+      endDate,
+      locationName: locationName || null,
+      description: description || null,
+      category: KNOWN_CATEGORIES.includes(eventType) ? eventType : 'other',
+      sourceDetailUrl: str(o.sourceDetailUrl) || null,
+      completeness: missingFields.length === 0 ? 'full' : 'partial',
+      missingFields,
+    },
+  };
+}
+
+/** 重複判定キー: 全角半角・大小文字・空白を揃えた title + 開始日。 */
+export function dedupeKey(title: string, startDate: string): string {
+  return `${title.normalize('NFKC').toLowerCase().replace(/\s+/g, '')}|${startDate}`;
+}
+
+export interface BatchResult {
+  accepted: ValidEvent[];
+  rejected: { title: string; reason: RejectReason }[];
+}
+
+/** 複数件を検証し、同一回答内の title+startDate 重複は最初の1件に絞る。 */
+export function validateAll(raws: unknown[], today: string): BatchResult {
+  const accepted: ValidEvent[] = [];
+  const rejected: BatchResult['rejected'] = [];
+  const seen = new Set<string>();
+  for (const raw of raws) {
+    const r = validateExtracted(raw, today);
+    if (!r.ok) {
+      rejected.push({ title: r.title, reason: r.reason });
+      continue;
+    }
+    const key = dedupeKey(r.event.title, r.event.startDate);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    accepted.push(r.event);
+  }
+  return { accepted, rejected };
+}

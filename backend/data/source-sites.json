@@ -1,0 +1,27 @@
+{
+  "_comment": "登録する収集元サイト。npm run register-sites で登録(同じURLは更新)。精査の根拠は ../docs/source-sites-vetting.md。priority は暫定: 2026-11-10 時点のページの規模(掲載件数)・自治体の規模からの見立てで、実績(stats)がたまったら GET /admin/source-sites の suggestedPriority を見て見直す。",
+  "defaults": {
+    "permissionType": "public",
+    "enabled": true,
+    "permissionNote": "愛媛県「県内市町情報」(https://www.pref.ehime.jp/page/14990.html)に掲載の市町公式サイト。県から『このページに載っている情報は使用可』との案内あり(プロジェクトオーナー確認 2026-11-10)。自治体の公式ドメインで、2026-11-10 に HTTP200・転送先ドメイン一致・禁止語なしを確認。"
+  },
+  "sites": [
+    { "name": "松山市 イベントカレンダー", "url": "https://www.city.matsuyama.ehime.jp/kanko/event/calendar/calendar.html", "fetchType": "html", "priority": "top", "note": "県記載URL。県内最大の自治体で月間カレンダー形式" },
+    { "name": "今治市 今月のイベント情報", "url": "https://www.city.imabari.ehime.jp/event/", "fetchType": "html", "priority": "top", "note": "県記載URL(httpからhttpsへ転送)。イベント関連語が多い" },
+    { "name": "宇和島市 イベントカレンダー", "url": "https://www.city.uwajima.ehime.jp/calendar/", "fetchType": "html", "priority": "top", "note": "県記載URL。日付の記載が非常に多い(約100件)" },
+    { "name": "新居浜市 イベントカレンダー", "url": "https://www.city.niihama.lg.jp/calendar/", "fetchType": "html", "priority": "top", "note": "県記載URL(soshiki/chiiki/event.html)が404のため、同一ドメインの代替。2026-11-10 の抽出テストでイベント4件を確認" },
+    { "name": "西条市 イベント一覧", "url": "https://www.city.saijo.ehime.jp/soshiki/list5-1.html", "fetchType": "html", "priority": "top", "note": "県記載URL(soshiki/citypromo/event-annual.html)が404のため、公式トップの『イベントの一覧を見る』を代替に採用。月ごとのURL(event-annual12等)は期間が過ぎると古くなるため使わない" },
+    { "name": "大洲市 イベント・行事", "url": "https://www.city.ozu.ehime.jp/soshiki/list6-1.html", "fetchType": "html", "priority": "high", "note": "県記載URL" },
+    { "name": "東温市 イベント・募集(RSS)", "url": "https://www.city.toon.ehime.jp/rss/10/list7.xml", "fetchType": "feed", "priority": "high", "note": "県のイベント列は空。公式トップにあるRSS(取得が最も安定)を採用" },
+    { "name": "鬼北町 イベントカレンダー", "url": "https://www.town.kihoku.ehime.jp/calendar/", "fetchType": "html", "priority": "high", "note": "県記載URL。日付記載が多い" },
+    { "name": "愛南町 観光物産・イベント情報", "url": "https://www.town.ainan.ehime.jp/kanko/list.html", "fetchType": "html", "priority": "high", "note": "県記載URL。robots.txt 制限なし" },
+    { "name": "伊予市 イベントカレンダー", "url": "https://www.city.iyo.lg.jp/cgi-bin/event_cal_multi/calendar.cgi", "fetchType": "html", "priority": "high", "note": "県記載URL。本文が短い(約700字)ため、抽出できるか要観察" },
+    { "name": "松前町 イベント情報", "url": "https://www.town.masaki.ehime.jp/life/4/25/", "fetchType": "html", "priority": "standard", "note": "県記載URL" },
+    { "name": "砥部町 イベントカレンダー", "url": "https://www.town.tobe.ehime.jp/calendar.html", "fetchType": "html", "priority": "standard", "note": "県記載URL(life/sub/12/28/)が404のため、公式トップのカレンダーを代替に採用" },
+    { "name": "久万高原町 イベント一覧", "url": "https://www.kumakogen.jp/soshiki/list7-1.html", "fetchType": "html", "priority": "standard", "note": "県のイベント列は公式トップと同じURL。公式トップの『イベントの一覧を見る』を採用" },
+    { "name": "西予市 イベントカレンダー", "url": "https://www.city.seiyo.ehime.jp/kakuka/seisaku_kikaku/seisakusuishin/ibennto/index.html", "fetchType": "html", "priority": "standard", "note": "県のイベント列は空。公式トップのイベントカレンダーを採用" },
+    { "name": "内子町 イベント一覧", "url": "https://www.town.uchiko.ehime.jp/soshiki/list8-1.html", "fetchType": "html", "priority": "standard", "note": "県のイベント列は空。公式トップの『イベントの一覧』を採用" },
+    { "name": "伊方町 イベント情報", "url": "https://www.town.ikata.ehime.jp/site/event/", "fetchType": "html", "priority": "standard", "note": "県のイベント列は空。公式トップの『イベント情報』を採用" },
+    { "name": "上島町 カレンダー", "url": "https://www.town.kamijima.lg.jp/calendar/", "fetchType": "html", "priority": "low", "note": "県のイベント列は空。2026-11-10 の抽出テストでは健診・子育てクラブが中心(健診は除外ルールで落とす)。有益度が低めのため低頻度で開始" }
+  ]
+}

@@ -1,0 +1,229 @@
+import 'package:dio/dio.dart';
+import 'package:ehime_navi_app/app/theme.dart';
+import 'package:ehime_navi_app/core/analytics/analytics_service.dart';
+import 'package:ehime_navi_app/core/storage/local_prefs.dart';
+import 'package:ehime_navi_app/features/event_detail/event_detail_screen.dart';
+import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/reservation.dart';
+import 'package:ehime_navi_app/models/visit.dart';
+import 'package:ehime_navi_app/repositories/event_repository.dart';
+import 'package:ehime_navi_app/repositories/log_repository.dart';
+import 'package:ehime_navi_app/repositories/repository_providers.dart';
+import 'package:ehime_navi_app/repositories/reservation_repository.dart';
+import 'package:ehime_navi_app/repositories/visit_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeEvents extends EventRepository {
+  _FakeEvents(this.event) : super(Dio());
+  final Event event;
+
+  @override
+  Future<Event> getById(String eventId) async => event;
+}
+
+class _FakeReservations extends ReservationRepository {
+  _FakeReservations(this.items) : super(Dio());
+  final List<Reservation> items;
+
+  @override
+  Future<List<Reservation>> list({String? month}) async => items;
+}
+
+class _FakeVisits extends VisitRepository {
+  _FakeVisits() : super(Dio());
+  final List<Visit> items = [];
+
+  @override
+  Future<List<Visit>> list() async => List.of(items);
+
+  @override
+  Future<Visit> create({required String eventId, required String via}) async {
+    final v = Visit(visitId: 'v${items.length}', eventId: eventId);
+    items.add(v);
+    return v;
+  }
+
+  @override
+  Future<void> remove(String visitId) async =>
+      items.removeWhere((v) => v.visitId == visitId);
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  Event event, {
+  List<Reservation> reservations = const [],
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  tester.view.physicalSize = const Size(360, 640);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        eventRepositoryProvider.overrideWithValue(_FakeEvents(event)),
+        reservationRepositoryProvider.overrideWithValue(
+          _FakeReservations(reservations),
+        ),
+        visitRepositoryProvider.overrideWithValue(_FakeVisits()),
+        analyticsProvider.overrideWithValue(
+          AnalyticsService(
+            repository: LogRepository(Dio()),
+            prefs: LocalPrefs(prefs),
+            canSend: () => false,
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.build(brightness: Brightness.light),
+        locale: const Locale('ja', 'JP'),
+        supportedLocales: const [Locale('ja', 'JP')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: EventDetailScreen(
+          eventId: event.eventId,
+          via: 'keyword',
+          initialEvent: event,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Event _event({
+  required String source,
+  String? sourceUrl,
+  String? phone,
+  List<String> missing = const [],
+}) => Event(
+  eventId: 'e1',
+  title: 'テストイベント',
+  source: source,
+  sourceUrl: sourceUrl,
+  contactPhone: phone,
+  startDate: DateTime.now().add(const Duration(days: 3)),
+  endDate: DateTime.now().add(const Duration(days: 4)),
+  completeness: missing.isEmpty ? 'full' : 'partial',
+  missingFields: missing,
+);
+
+Future<void> _scrollToBottom(WidgetTester tester) async {
+  await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() async => initializeDateFormatting('ja_JP'));
+
+  testWidgets('AI収集: 注釈・情報元・公式ページボタンを常に出す(完全度に関係なく)', (tester) async {
+    await _pump(
+      tester,
+      _event(
+        source: EventSource.aiCollected,
+        sourceUrl: 'https://example.jp/a/b',
+      ),
+    );
+    await tester.scrollUntilVisible(find.text('公式ページを開く'), 200);
+    expect(find.textContaining('AIが自動収集したもの'), findsOneWidget);
+    expect(find.text('情報元: example.jp'), findsOneWidget);
+    final button = find.widgetWithText(OutlinedButton, '公式ページを開く');
+    expect(button, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AI収集でURLが不正でもボタンは有効で、押すとエラーSnackBar', (tester) async {
+    await _pump(
+      tester,
+      _event(source: EventSource.aiCollected, sourceUrl: 'not a url'),
+    );
+    await tester.scrollUntilVisible(find.text('公式ページを開く'), 200);
+    final button = find.widgetWithText(OutlinedButton, '公式ページを開く');
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    await tester.tap(button);
+    await tester.pump();
+    expect(find.textContaining('公式ページを開けませんでした'), findsOneWidget);
+  });
+
+  testWidgets('ユーザー掲載: 注釈と出典リンクは出さず、電話を出す', (tester) async {
+    await _pump(
+      tester,
+      _event(source: EventSource.userSubmitted, phone: '089-000-0000'),
+    );
+    expect(find.textContaining('AIが自動収集'), findsNothing);
+    expect(find.text('公式ページを開く'), findsNothing);
+    expect(find.text('089-000-0000'), findsOneWidget);
+  });
+
+  testWidgets('欠けた項目は「—」', (tester) async {
+    await _pump(
+      tester,
+      _event(
+        source: EventSource.userSubmitted,
+        missing: ['locationName', 'description'],
+      ),
+    );
+    // 場所・説明・カテゴリ(値なし)の3つ。
+    expect(find.text('—'), findsNWidgets(3));
+  });
+
+  testWidgets('開催日なしは予約ボタン無効 + 理由', (tester) async {
+    await _pump(
+      tester,
+      const Event(eventId: 'e1', title: 't', source: EventSource.userSubmitted),
+    );
+    final button = find.widgetWithText(FilledButton, '予約する');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.text('開催日が未定のため、予約できません'), findsOneWidget);
+  });
+
+  testWidgets('予約済みの日付を表示する', (tester) async {
+    final date = DateTime.now().add(const Duration(days: 3));
+    await _pump(
+      tester,
+      _event(source: EventSource.userSubmitted),
+      reservations: [
+        Reservation(
+          reservationId: 'r1',
+          eventId: 'e1',
+          eventTitle: 't',
+          reservedDate: DateTime(date.year, date.month, date.day),
+          status: 'active',
+        ),
+      ],
+    );
+    expect(find.textContaining('予約済み('), findsOneWidget);
+  });
+
+  testWidgets('行ってきた: 記録 → ✓表示 → 再タップで取消', (tester) async {
+    await _pump(tester, _event(source: EventSource.userSubmitted));
+    // 共有欄が下に付いて画面が長くなったので、下端ではなく対象のボタンが見える位置までスクロールする(一覧は遅延生成)。
+    await tester.scrollUntilVisible(find.text('行ってきた'), 120, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.text('あなただけに表示される記録です'), findsOneWidget);
+    await tester.tap(find.text('行ってきた'));
+    await tester.pumpAndSettle();
+    expect(find.text('行ってきた✓'), findsOneWidget);
+    await tester.tap(find.text('行ってきた✓'));
+    await tester.pumpAndSettle();
+    expect(find.text('行ってきた'), findsOneWidget);
+  });
+
+  testWidgets('家族に共有: 既定ONでQR表示、OFFで消える', (tester) async {
+    await _pump(tester, _event(source: EventSource.userSubmitted));
+    await _scrollToBottom(tester);
+    expect(find.text('共有用QRコード'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('共有用QRコード'), findsNothing);
+  });
+}

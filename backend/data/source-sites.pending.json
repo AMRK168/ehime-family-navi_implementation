@@ -1,0 +1,11 @@
+{
+  "_comment": "まだ登録しないサイト。観光協会など自治体以外が運営するサイトで、県の『使用可』がリンク先の外部サイトまで及ぶか未確認のため。県に確認して許可の証跡(日付・担当者・連絡方法)を得たら、permissionType を permitted、permissionNote に証跡を書いて source-sites.json に移す。精査結果は ../docs/source-sites-vetting.md の 3.2 を参照。",
+  "sites": [
+    { "name": "四国中央市観光協会", "url": "http://www.shikochu-kankou.jp/", "note": "robots.txt が /calendar/ 配下を禁止しているため、カレンダー本体は取得できない" },
+    { "name": "うわじま観光ガイド", "url": "https://www.uwajima.org/", "note": "" },
+    { "name": "八幡浜市観光物産情報サイト", "url": "https://yawatahama-kankou.com", "note": "" },
+    { "name": "内子町観光体験グルメ情報", "url": "https://www.we-love-uchiko.jp/", "note": "" },
+    { "name": "森の国まつの(松野町公式観光情報サイト)", "url": "https://matsuno-kankou.com/", "note": "" },
+    { "name": "久万高原町観光協会", "url": "https://kuma-kanko.com/", "note": "wwwなし。県のリンク(www付き)は証明書エラーのため、県に修正を依頼するとよい" }
+  ]
+}

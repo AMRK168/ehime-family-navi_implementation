@@ -1,0 +1,16 @@
+# 各フォルダの .gitignore に加えた、秘密情報・ローカルデータの安全網。
+# 秘密値(APIキー等)
+.env
+.env.*
+!.env.example
+app/web/config.js
+# ローカルの利用データ・テスト用データ(トークン署名用の秘密値を含む)
+backend/.local-data/
+backend/.local-test*/
+# 生成物
+node_modules/
+backend/dist/
+infra/cdk.out/
+app/build/
+*.apk
+*.log

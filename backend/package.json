@@ -1,0 +1,38 @@
+{
+  "name": "ehime-navi-v2-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "dev": "node --env-file-if-exists=.env --import tsx src/adapters/local/server.ts",
+    "seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts",
+    "smoke": "node --env-file-if-exists=.env --import tsx scripts/smoke.ts",
+    "check-validation": "node --env-file-if-exists=.env --import tsx scripts/check-validation.ts",
+    "backfill-coordinates": "node --env-file-if-exists=.env --import tsx scripts/backfill-coordinates.ts",
+    "check-geocode": "node --import tsx scripts/check-geocode.ts",
+    "check-recommend": "node --import tsx scripts/check-recommend.ts",
+    "check-schedule": "node --env-file-if-exists=.env --import tsx scripts/check-schedule.ts",
+    "plan-schedule": "node --import tsx scripts/plan-schedule.ts",
+    "register-sites": "node --env-file-if-exists=.env --import tsx scripts/register-sites.ts",
+    "collect-local": "node --env-file-if-exists=.env --import tsx scripts/collect-local.ts",
+    "bundle": "esbuild src/lambda/api.ts src/lambda/collect.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist --log-level=warning"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1164.0",
+    "@aws-sdk/client-dynamodb": "^3.1164.0",
+    "@aws-sdk/client-s3": "^3.1164.0",
+    "@aws-sdk/client-sesv2": "^3.1164.0",
+    "@aws-sdk/lib-dynamodb": "^3.1164.0",
+    "@aws-sdk/s3-request-presigner": "^3.1164.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

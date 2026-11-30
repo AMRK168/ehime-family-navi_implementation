@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <!-- `flutter build web --base-href` の値に置き換わる。 -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="愛媛県のイベントを探して、予約・掲載できる「えひめファミリーナビ」(実証実験版)">
+  <meta name="theme-color" content="#7B61FF">
+  <!-- LINEなどで共有したときのリンクのプレビュー。アプリは1ページのため、イベントごとの内容は出せず、全体の紹介になる(イベント名は共有メッセージ側に入れている)。 -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="えひめファミリーナビ">
+  <meta property="og:title" content="えひめファミリーナビ">
+  <meta property="og:description" content="愛媛県のイベントを探して、予約・掲載できるアプリ(実証実験版)">
+  <meta name="twitter:card" content="summary">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="えひめファミリーナビ">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>えひめファミリーナビ</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!--
+    実行時設定。config.js の mapsApiKey があるときだけ Google Maps JavaScript API を読み込む。
+    (地図検索 S-03 用。キーが無ければ地図画面は案内文を表示し、他の機能は通常どおり動く)
+  -->
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var key = window.EHIME_CONFIG && window.EHIME_CONFIG.mapsApiKey;
+      if (!key) return;
+      // Flutter の起動前に読み込み完了させるため、同期読み込みにする。
+      document.write(
+        '<script src="https://maps.googleapis.com/maps/api/js?key=' +
+        encodeURIComponent(key) + '&language=ja&region=JP"><\/script>'
+      );
+    })();
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
