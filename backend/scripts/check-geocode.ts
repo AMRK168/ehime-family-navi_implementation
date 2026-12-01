@@ -185,9 +185,11 @@ await check('期限: google の座標だけが対象。28日で期限切れ、�
 });
 await check('API出力: 期限を過ぎた google の座標は出さない(掃除が遅れても出さない)', () => {
   const ctx = { req: { origin: 'http://localhost:3000' }, deps: { config: { assetBaseUrl: '' } } } as never;
-  const fresh = toEventView(evt('a', { coordsSource: 'google', coordsAt: daysAgo(10) }), ctx);
-  const old = toEventView(evt('b', { coordsSource: 'google', coordsAt: daysAgo(40) }), ctx);
-  const manual = toEventView(evt('c', { coordsSource: 'manual', coordsAt: daysAgo(400) }), ctx);
+  // toEventView は実際の現在時刻で期限を判定するため、ここだけは固定の NOW ではなく実時刻からの日数で作る。
+  const realDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const fresh = toEventView(evt('a', { coordsSource: 'google', coordsAt: realDaysAgo(10) }), ctx);
+  const old = toEventView(evt('b', { coordsSource: 'google', coordsAt: realDaysAgo(40) }), ctx);
+  const manual = toEventView(evt('c', { coordsSource: 'manual', coordsAt: realDaysAgo(400) }), ctx);
   assert.deepEqual([fresh.latitude, old.latitude, old.longitude, manual.latitude], [33.84, null, null, 33.84]);
 });
 await check('coordsFields: 出どころ・取得日時・place_id・試行日時を保存項目にする。座標なしは試行日時だけ', () => {

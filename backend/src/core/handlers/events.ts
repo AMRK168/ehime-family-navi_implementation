@@ -2,7 +2,7 @@ import type { AuthedCtx } from '../context.js';
 import { isPublished, toEventView } from '../eventView.js';
 import { badRequest, notFound, ok, okPage, type ApiResponse } from '../http.js';
 import { paginate } from '../pagination.js';
-import { compareByNewest, compareByStartDate, matchesFilter, parseFilter } from '../search.js';
+import { compareByNewest, compareByUpcoming, matchesFilter, parseFilter } from '../search.js';
 import { todayJst } from '../dates.js';
 
 /** GET /events (requirements.md 6章 2) */
@@ -15,7 +15,8 @@ export async function list(c: AuthedCtx): Promise<ApiResponse> {
   const matched = (await c.deps.tables.events.scan())
     .filter(isPublished)
     .filter((e) => matchesFilter(e, filter, today))
-    .sort(sort === 'newest' ? compareByNewest : compareByStartDate);
+    // sort=startDate は「行ける日の近い順」(開催中のものは基準日扱い、同じ日は期間の短い順)。基準日は dateFrom、無ければ今日。
+    .sort(sort === 'newest' ? compareByNewest : compareByUpcoming(filter.dateFrom ?? today));
 
   const page = paginate(matched, c.query);
   return okPage(page.items.map((e) => toEventView(e, c)), page.nextCursor, page.hasMore);

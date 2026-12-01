@@ -1,4 +1,4 @@
-import { eventSpan, isRealDate } from './dates.js';
+import { daysBetween, eventSpan, isRealDate } from './dates.js';
 import { badRequest } from './http.js';
 import type { EventRecord } from './types.js';
 
@@ -90,6 +90,24 @@ export function compareByStartDate(a: EventRecord, b: EventRecord): number {
   const sa = eventSpan(a.startDate, a.endDate)?.start ?? '9999-99-99';
   const sb = eventSpan(b.startDate, b.endDate)?.start ?? '9999-99-99';
   return sa.localeCompare(sb) || a.eventId.localeCompare(b.eventId);
+}
+
+/**
+ * 「行ける日」の近い順。基準日(日付検索なら dateFrom、無ければ今日)より前に始まった開催中のイベントは、基準日に始まるものとして扱う。
+ * 同じ日なら開催期間の短いものを先にする(その日だけの催しを、何か月も続く展示より上に出すため)。
+ * 単純な startDate 順だと、9月から続く展示が今日の催しより上に並び、終わったイベントに見えた(2026-12-01 の指摘)。
+ */
+export function compareByUpcoming(anchor: string): (a: EventRecord, b: EventRecord) => number {
+  const key = (e: EventRecord): [string, number] => {
+    const span = eventSpan(e.startDate, e.endDate);
+    if (!span) return ['9999-99-99', 0];
+    return [span.start < anchor ? anchor : span.start, daysBetween(span.start, span.end)];
+  };
+  return (a, b) => {
+    const [da, la] = key(a);
+    const [db, lb] = key(b);
+    return da.localeCompare(db) || la - lb || compareByStartDate(a, b);
+  };
 }
 
 export function compareByNewest(a: EventRecord, b: EventRecord): number {

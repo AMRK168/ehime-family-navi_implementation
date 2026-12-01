@@ -60,6 +60,7 @@ export function buildPrompt(pageText: string, ctx: PromptContext): string {
     '## 出力ルール',
     '- 該当するイベントが無ければ events は空配列 [] を返してください。0件でよい。無理に抽出しないこと。',
     '- startDate / endDate は YYYY-MM-DD のみ。単日開催の endDate は startDate と同じ。',
+    '- 展示会・企画展などの期間中に行われる講演会・ギャラリートーク・ワークショップ・体験会は、展示とは別のイベントとして、その催し自体の開催日だけを startDate / endDate にする。展示の期間を使わない。開催日が書かれていなければ出力しない。',
     '- description は事実情報を120字以内で要約する。元の文章を丸写ししない。',
     '- locationName / description が本文から分からなければ空文字にし、推測で補わない。',
     '- sourceDetailUrl は本文中に [URL] の形で書かれているものだけを使い、無ければ空文字。URLを作らない。',

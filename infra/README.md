@@ -7,7 +7,7 @@
 | 区分 | リソース |
 |---|---|
 | データ | DynamoDB 10テーブル(オンデマンド、PITR 無効)。名前は `ehime-navi-v2-<キー名>` |
-| 認証 | Cognito ユーザープール(セルフサインアップ無効)+ アプリクライアント(シークレット無し、アクセストークン1時間、リフレッシュ30日) |
+| 認証 | Cognito ユーザープール(セルフサインアップ無効)+ アプリクライアント(シークレット無し、アクセストークン1時間、リフレッシュ365日) |
 | 画像 | S3(非公開)+ CloudFront(OAC、CORSヘッダ付き)。ブラウザ版アプリが署名付きURLで S3 へ直接 PUT、閲覧は CloudFront |
 | ブラウザ版アプリ | S3(非公開)+ CloudFront(OAC)。`app/build/web` があれば `cdk deploy` が中身も配信する。出力 `WebAppUrl` が公開URL |
 | API | HTTP API(ステージ `prod`)+ JWT Authorizer。`/auth/*` `/admin/*` は認証なし。ブラウザ版のため CORS 許可(オリジン `*`)。スロットリング 20 req/s・バースト 40 |

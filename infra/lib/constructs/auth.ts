@@ -49,7 +49,9 @@ export class GuestAuth extends Construct {
       authFlows: { adminUserPassword: true },
       accessTokenValidity: Duration.hours(1),
       idTokenValidity: Duration.hours(1),
-      refreshTokenValidity: Duration.days(30),
+      // 30日だと、初回から30日たつと更新できず別のゲストとして再発行され、家族構成や予約が見えなくなる(使っても延びない)。
+      // 実験期間(約6か月)を覆う365日にする。漏れた場合の影響は匿名ゲスト1人分に限られる。
+      refreshTokenValidity: Duration.days(365),
       preventUserExistenceErrors: true,
       enableTokenRevocation: true,
     });

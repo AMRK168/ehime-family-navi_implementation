@@ -53,6 +53,7 @@ class RecommendCard extends ConsumerWidget {
                   children: [
                     DateBadge(
                       date: event.startDate,
+                      endDate: event.endDate,
                       size: RecommendCard.badgeSize,
                     ),
                     const Spacer(),

@@ -21,6 +21,9 @@ export const WEIGHTS = {
 } as const;
 
 const PROXIMITY_HALF_LIFE_DAYS = 10;
+/** これを超える期間の開催中イベントは「長期」とみなし、近さの点を LONG_RUNNING_FACTOR 倍にする。 */
+export const LONG_RUNNING_DAYS = 7;
+export const LONG_RUNNING_FACTOR = 0.4;
 const PARTIAL_COMPLETENESS_SCORE = 3;
 /** 参加履歴は古いほど弱める。 */
 const HISTORY_HALF_LIFE_DAYS = 60;
@@ -196,11 +199,15 @@ export function scoreEvent(e: EventRecord, today: string, profile: Profile, affi
   const themes = themesOf(e);
   const text = eventText(e);
 
-  // 開催日の近さ(開催中は満点、以降は10日ごとに半減)。
+  // 開催日の近さ(今日・開催中は満点、以降は10日ごとに半減)。
+  // ただし、すでに始まっていて開催期間が1週間を超えるもの(長期の展示など)は4割にする。
+  // 満点のままだと、何か月も続く展示が近日の催しより常に上に並び、終わったイベントを勧めているように見えた(2026-12-01 の指摘)。
   const span = eventSpan(e.startDate, e.endDate);
   if (span) {
-    const daysUntil = span.start <= today ? 0 : daysBetween(today, span.start);
-    const p = WEIGHTS.proximity * 0.5 ** (daysUntil / PROXIMITY_HALF_LIFE_DAYS);
+    const started = span.start <= today;
+    const daysUntil = started ? 0 : daysBetween(today, span.start);
+    const longRunning = started && daysBetween(span.start, span.end) > LONG_RUNNING_DAYS;
+    const p = WEIGHTS.proximity * 0.5 ** (daysUntil / PROXIMITY_HALF_LIFE_DAYS) * (longRunning ? LONG_RUNNING_FACTOR : 1);
     score += p;
     if (daysUntil <= 7) reasons.push({ text: daysUntil === 0 ? '開催中' : 'もうすぐ開催', points: p * 0.4 });
   }

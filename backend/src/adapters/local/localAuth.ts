@@ -6,7 +6,8 @@ import { newId } from '../../core/ids.js';
 import type { AuthProvider, GuestSession, RefreshedSession } from '../../ports/auth.js';
 
 const ACCESS_TTL_SEC = 3600;
-const REFRESH_TTL_SEC = 30 * 24 * 3600;
+/** AWS(Cognito)と同じ365日。使っても延びないため、実験期間を覆う長さにする。 */
+const REFRESH_TTL_SEC = 365 * 24 * 3600;
 
 interface TokenPayload {
   sub: string;
