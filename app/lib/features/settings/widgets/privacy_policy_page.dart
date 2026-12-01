@@ -34,7 +34,8 @@ class PrivacyPolicyPage extends StatelessWidget {
     (
       heading: '5. 外部への送信先',
       body:
-          '・Amazon Web Services(AWS): 申請内容、匿名属性、利用ログの保存と画像の配信に使います。\n'
+          '・Amazon Web Services(AWS): 申請内容、匿名属性、利用ログの保存と画像の配信に使います。'
+          '開発中の保存先はオーストラリア(シドニー)のデータセンターです。\n'
           '・LINE: 「LINEで共有」ボタンを押したときだけ、共有するリンクとイベント名をLINEの共有画面に渡します。\n'
           '・Google Gemini: 運営がWeb上の公開イベント情報を集める処理(収集側)でのみ使います。'
           '本アプリの利用者の情報は送りません。\n'

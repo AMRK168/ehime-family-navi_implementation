@@ -53,6 +53,11 @@ export function toApiRequest(event: HttpApiEvent, stagePrefix: string): ApiReque
 
 export function createLambdaHandler(deps: Deps): (event: HttpApiEvent) => Promise<HttpApiResult> {
   return async (event) => {
+    // ブラウザの CORS プリフライト。ANY ルートが OPTIONS も受けるため、ここで 204 を返す(CORS ヘッダは API Gateway が付ける)。
+    if (event.requestContext.http.method.toUpperCase() === 'OPTIONS') {
+      const preflight: HttpApiResult = { statusCode: 204, headers: {}, body: '' };
+      return preflight;
+    }
     const res = await handle(toApiRequest(event, deps.config.stagePrefix), deps);
     return {
       statusCode: res.status,

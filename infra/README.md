@@ -1,6 +1,6 @@
 # えひめファミリーナビ v2 インフラ (AWS CDK / TypeScript)
 
-開発用の個人 AWS アカウント(Free プラン、東京 `ap-northeast-1`)に、v2 のサーバー側をまとめて作る。仕様は [`../docs/requirements.md`](../docs/requirements.md) と [`../docs/specs/backend_spec_v2.md`](../docs/specs/backend_spec_v2.md)、Lambda のコードは `../backend`。
+開発用の個人 AWS アカウント(Free プラン)に、v2 のサーバー側をまとめて作る。仕様は [`../docs/requirements.md`](../docs/requirements.md) と [`../docs/specs/backend_spec_v2.md`](../docs/specs/backend_spec_v2.md)、Lambda のコードは `../backend`。
 
 ## 作られるもの
 
@@ -29,6 +29,22 @@ aws sts get-caller-identity --profile ehime-navi
 ```
 
 ## 手順
+
+### いつもの手順(2026-12 時点)
+
+秘密値は `backend/.env.deploy`(git の対象外)に置き、`cdk-with-env.ps1` が環境変数にして CDK を実行する。リージョンは `.env.deploy` の `DEPLOY_REGION`(今は `ap-southeast-2`)。
+
+```powershell
+aws login --profile ehime-navi                 # 最長12時間有効
+cd infra
+npm run build:backend                          # backend を変えたとき
+.\cdk-with-env.ps1 diff                        # 変更点の確認
+.\cdk-with-env.ps1 deploy --require-approval never --outputs-file cdk-outputs.json
+```
+
+リージョンについて: 新しい登録方式(Sign up for AWS (new))のアカウントは、住所の国でリージョンが1つに決まる(日本は `ap-southeast-2` シドニー)。東京を使うには有料プランへの切り替えとアドバンスド機能の有効化(取り消し不可)が要るため、シドニーで運用している。リージョンは `-c region=...`、環境変数 `DEPLOY_REGION`、プロファイルのリージョンの順で決まる(`lib/config.ts` の `resolveRegion`)。
+
+### 初めて作るときの手順(参考)
 
 ```powershell
 cd infra

@@ -66,6 +66,14 @@ export class BackendHttpApi extends Construct {
         authorizer: new apigw.HttpNoneAuthorizer(),
       });
     }
+    // CORS プリフライト(OPTIONS)は認証なしで通す。ANY /{proxy+} の JWT 認証にかかると 401 になり、
+    // ブラウザが本来のリクエストを送らない(2026-12-01 の初回デプロイで確認)。Lambda が 204 を返す。
+    new apigw.HttpRoute(this, 'PreflightRoute', {
+      httpApi: this.api,
+      routeKey: apigw.HttpRouteKey.with('/{proxy+}', apigw.HttpMethod.OPTIONS),
+      integration,
+      authorizer: new apigw.HttpNoneAuthorizer(),
+    });
     new apigw.HttpRoute(this, 'CatchAllRoute', {
       httpApi: this.api,
       routeKey: apigw.HttpRouteKey.with('/{proxy+}', apigw.HttpMethod.ANY),

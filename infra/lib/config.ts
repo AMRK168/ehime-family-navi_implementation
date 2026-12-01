@@ -27,8 +27,18 @@ export interface DeployConfig {
   budgetUsd: number;
 }
 
-/** リージョンは東京に固定する(backend_spec_v2 前提)。 */
-export const REGION = 'ap-northeast-1';
+/** 既定のリージョン(東京。backend_spec_v2 の前提)。 */
+export const DEFAULT_REGION = 'ap-northeast-1';
+
+/**
+ * デプロイ先のリージョン。`-c region=...` → 環境変数 DEPLOY_REGION → プロファイルのリージョン(CDK_DEFAULT_REGION)→ 東京 の順。
+ * 新しい登録方式の AWS アカウントは住所の国でリージョンが1つに決まる(日本は ap-southeast-2)ため、指定できるようにしている。
+ */
+export function resolveRegion(app: App): string {
+  const region = pick(app, 'region', 'DEPLOY_REGION') ?? process.env.CDK_DEFAULT_REGION ?? DEFAULT_REGION;
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw new Error(`region の形式が不正です(指定値: ${region})`);
+  return region;
+}
 /** HTTP API のステージ名。backend の STAGE_PREFIX と同じ値を渡す。 */
 export const STAGE_NAME = 'prod';
 /** requirements.md D7 の既定。実在するモデルIDかは未確認(backend/README の未検証事項)。 */

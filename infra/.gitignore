@@ -5,3 +5,4 @@ cdk.context.json
 *.js
 *.d.ts
 !jest.config.js
+cdk-outputs.json
