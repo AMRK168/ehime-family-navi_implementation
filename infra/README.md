@@ -1,6 +1,6 @@
 # えひめファミリーナビ v2 インフラ (AWS CDK / TypeScript)
 
-県支給 AWS アカウント(東京 `ap-northeast-1`)に、v2 のサーバー側をまとめて作る。仕様は [`../docs/requirements.md`](../docs/requirements.md) と [`../docs/specs/backend_spec_v2.md`](../docs/specs/backend_spec_v2.md)、Lambda のコードは `../backend`。
+開発用の個人 AWS アカウント(Free プラン、東京 `ap-northeast-1`)に、v2 のサーバー側をまとめて作る。仕様は [`../docs/requirements.md`](../docs/requirements.md) と [`../docs/specs/backend_spec_v2.md`](../docs/specs/backend_spec_v2.md)、Lambda のコードは `../backend`。
 
 ## 作られるもの
 
@@ -21,11 +21,11 @@
 ## 前提
 
 - Node.js 22 以上、AWS CLI v2。
-- 県アカウントのキーを **プロファイル `ehime-ken`** として登録済み(`aws configure --profile ehime-ken`)。
-- コマンドには必ず `--profile ehime-ken` を付ける。付け忘れると個人の `default` プロファイルのアカウントに作ってしまう。デプロイ前に次で県アカウントか確認する。
+- 管理者用の IAM ユーザー(MFA 付き、`AdministratorAccess` と `SignInLocalDevelopmentAccess`)でコンソールにログインし、`aws login --profile ehime-navi` で CLI にログイン済み。**アクセスキーは作らない**(`aws login` は最長12時間の一時的な認証情報)。
+- コマンドには必ず `--profile ehime-navi` を付ける。付け忘れると `default` プロファイルの別アカウントに作ってしまう。デプロイ前に次でアカウントを確認する。
 
 ```powershell
-aws sts get-caller-identity --profile ehime-ken
+aws sts get-caller-identity --profile ehime-navi
 ```
 
 ## 手順
@@ -39,11 +39,11 @@ npm install
 # 2. backend を Lambda 用にバンドル(backend\dist\api.js, collect.js を作る)
 npm run build:backend
 
-# 3. 初回だけ。CDK の置き場(S3 など)を県アカウントに作る
-npx cdk bootstrap --profile ehime-ken
+# 3. 初回だけ。CDK の置き場(S3 など)をアカウントに作る
+npx cdk bootstrap --profile ehime-navi
 
 # 4. デプロイ(値の渡し方は次節)
-npx cdk deploy --profile ehime-ken
+npx cdk deploy --profile ehime-navi
 ```
 
 `npm run synth` と `npm run deploy` は実行前に `build:backend` を自動で走らせる。`npx cdk ...` を直接使うときは、backend を変更するたびに手順2を先にやること(dist が古いまま、または無いままだと失敗する)。
@@ -54,7 +54,7 @@ npx cdk deploy --profile ehime-ken
 
 ```powershell
 # 1回目: API などを作る(app/build/web が無ければ Web 配信の中身は空)
-npx cdk deploy --profile ehime-ken        # 出力の ApiUrl と WebAppUrl を控える
+npx cdk deploy --profile ehime-navi        # 出力の ApiUrl と WebAppUrl を控える
 
 # アプリをビルド(ApiUrl を埋め込む)
 cd ..\app
@@ -63,7 +63,7 @@ flutter build web --dart-define=API_BASE_URL=<ApiUrl>
 
 # 2回目: アプリを S3 / CloudFront に載せる(キャッシュは自動で無効化される)
 cd ..\infra
-npx cdk deploy --profile ehime-ken
+npx cdk deploy --profile ehime-navi
 ```
 
 以降、アプリだけ更新するときは `flutter build web` → `cdk deploy` だけで済みます。配信する `config.js` は、`build\web` にあるもの(ローカル用のキー入り)を除外し、デプロイ時の `MAPS_API_KEY` から作り直します(`lib/constructs/web.ts`)。そのため開発者のキーが本番に出ることはなく、キーはリポジトリにも置きません。
@@ -101,13 +101,13 @@ $env:ADMIN_API_KEY   = Read-Host "ADMIN_API_KEY"      # 16文字以上のラン�
 $env:GEMINI_API_KEY  = Read-Host "GEMINI_API_KEY"
 $env:OPERATOR_EMAIL  = "operator@example.jp"
 $env:SENDER_EMAIL    = "noreply@example.jp"
-npx cdk deploy --profile ehime-ken
+npx cdk deploy --profile ehime-navi
 ```
 
 `-c` で渡す場合:
 
 ```powershell
-npx cdk deploy --profile ehime-ken -c adminApiKey=<値> -c geminiApiKey=<値> -c operatorEmail=<メール> -c senderEmail=<メール>
+npx cdk deploy --profile ehime-navi -c adminApiKey=<値> -c geminiApiKey=<値> -c operatorEmail=<メール> -c senderEmail=<メール>
 ```
 
 ### synth の動作確認だけをする(ダミー値)
@@ -161,7 +161,7 @@ Outputs: `ApiUrl` / `UserPoolId` / `ClientId` / `AssetBaseUrl` / `AssetBucketNam
 ## 削除 (`cdk destroy`)
 
 ```powershell
-npx cdk destroy --profile ehime-ken
+npx cdk destroy --profile ehime-navi
 ```
 
 既定の `removalPolicy=retain` では **DynamoDB テーブル・S3 バケット・Cognito ユーザープールは削除されず残る**。実験データ(予約・申請・行動ログ)を誤って失わないための設定で、残したリソースにも課金は続く。

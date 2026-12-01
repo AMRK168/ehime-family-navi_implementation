@@ -27,7 +27,7 @@ export interface DeployConfig {
   budgetUsd: number;
 }
 
-/** リージョンは県アカウントの東京に固定する(backend_spec_v2 前提)。 */
+/** リージョンは東京に固定する(backend_spec_v2 前提)。 */
 export const REGION = 'ap-northeast-1';
 /** HTTP API のステージ名。backend の STAGE_PREFIX と同じ値を渡す。 */
 export const STAGE_NAME = 'prod';

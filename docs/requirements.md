@@ -47,7 +47,7 @@
 ├── README.md            概要・構成・起動手順
 ├── docs/requirements.md 本書
 ├── backend/             TypeScript(Node 22)。API本体・イベント収集・ローカルAPIサーバー
-├── infra/               AWS CDK(TypeScript)。県支給アカウント向け
+├── infra/               AWS CDK(TypeScript)
 └── app/                 Flutter(Dart)。coding_guidelines_v2 のディレクトリ構成に従う
 ```
 
@@ -141,7 +141,7 @@
 
 - Gemini の実呼び出し検証(APIキーが必要)。
 - Google Maps の実表示(APIキーが必要)。
-- AWS へのデプロイ(県アカウント認証情報、SES のメール認証)。
+- AWS へのデプロイ(SES のメール認証を含む)。
 - ブラウザ上での全画面の目視確認(ホーム画面のみ確認済み)。Safari / Firefox / スマホブラウザでの動作。
 - 収集元サイトの登録(許諾確認は運営作業)。
 
@@ -180,3 +180,4 @@
 | 25 | Google の規約対応(Geocoding の緯度経度は30日までしか保存できない): `coordsSource`(google / gsi / manual)と `coordsAt` を保存し、google 由来の座標は21日で取り直し、28日で削除する(`place_id` は期限なしで保存可)。API は期限を過ぎた google 座標を null で出力する。運営が指定した座標(manual)と国土地理院(gsi)は期限なし。承認時に運営が座標を指定したら manual、自動取得なら google として保存する。収集の最後に保守処理(`sweepCoordinates`)が毎回走り、`npm run backfill-coordinates` で単独実行もできる
 | 26 | 課金・再試行: Google への問い合わせは1回の実行あたり上限(既定100、`GEOCODE_MAX_PER_RUN`)。同じ場所名は1回だけ問い合わせる(結果はキャッシュ)。取得できなかったイベントは `coordsTriedAt` を記録し、7日たつまで試さない(その後は開催前なら再試行する。一時障害での取り逃がし対策)。キーが無効(REQUEST_DENIED など)・上限超過のときは以降 Google を使わない。サーバー用キー(Geocoding のみ)とブラウザ用キー(Maps JavaScript API、リファラ制限)は必ず別にする
 | 27 | 地図検索(S-03)の初期表示: 範囲をなぞる前も、座標のある開催前のイベントのピンを愛媛県全体で表示する(最大200件)。なぞったら範囲内のものだけにする。プライバシーポリシー(ドラフト)に、場所名を Google に送ることを追記
+| 28 | AWS アカウント(2026-12-01 変更): 県から支給された共用アカウントは、命名・タグ・IAM の制限が強く Cognito なども使えないため使わない。実装期間(約2か月)は、プロジェクトオーナーの個人アカウント(Free プラン。クレジット最長6か月、請求なし)で運用する。AWS の AI サービス(Bedrock など)は使わず、クレジットの消費を抑える。CLI は `aws login --profile ehime-navi`(一時的な認証情報。アクセスキーは作らない)。期間の終わりに、有料プランへ切り替えて続けるか、データを保存して止めるかを決める。仕様書(`specs/`)の「県支給アカウント」の記述は作成時点のまま残す |
