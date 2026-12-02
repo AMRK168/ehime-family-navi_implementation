@@ -30,6 +30,7 @@ class Event {
     this.missingFields = const [],
     this.createdAt,
     this.contactPhone,
+    this.placeId,
     this.submissionStatus,
     this.recommendReasons = const [],
   });
@@ -69,6 +70,9 @@ class Event {
   /// `phonePublishAllowed=true` の掲載のみ入る。
   final String? contactPhone;
 
+  /// 場所の Google place_id(座標を Google から取ったときだけ入る)。地図アプリで目的地を正確に指すのに使う。
+  final String? placeId;
+
   /// `/my-listings` のみ入る(`pending` `approved` `published` など)。
   final String? submissionStatus;
 
@@ -101,6 +105,7 @@ class Event {
     ],
     createdAt: parseDateTime(json['createdAt']),
     contactPhone: json['contactPhone'] as String?,
+    placeId: json['placeId'] as String?,
     submissionStatus: json['submissionStatus'] as String?,
     recommendReasons: [
       for (final r in (json['recommendReasons'] as List<dynamic>? ?? const []))
@@ -133,6 +138,7 @@ class Event {
     'missingFields': missingFields,
     'createdAt': toApiDateTime(createdAt),
     'contactPhone': contactPhone,
+    'placeId': placeId,
     'submissionStatus': submissionStatus,
     if (recommendReasons.isNotEmpty) 'recommendReasons': recommendReasons,
   };

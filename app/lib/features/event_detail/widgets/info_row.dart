@@ -9,6 +9,7 @@ class InfoRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.note,
+    this.action,
     this.onTap,
   });
 
@@ -18,6 +19,9 @@ class InfoRow extends StatelessWidget {
 
   /// 値の下に出す補足(例: 「時刻は不明です。…」)。null なら出さない。
   final String? note;
+
+  /// 値の下に置くボタンなど(例: 場所の「地図でルートを見る」)。null なら出さない。
+  final Widget? action;
   final VoidCallback? onTap;
 
   @override
@@ -57,6 +61,7 @@ class InfoRow extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (action != null) ...[const SizedBox(height: 6), action!],
                 ],
               ),
             ),

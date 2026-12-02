@@ -38,6 +38,8 @@ export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, includ
     createdAt: e.createdAt,
   };
   if (e.contactPhone) view.contactPhone = e.contactPhone;
+  // Google の place_id(規約上、期限なしで保存・利用できる)。アプリの「地図でルートを見る」で目的地を正確に指すのに使う。
+  if (e.placeId) view.placeId = e.placeId;
   if (includeStatus && e.submissionStatus) view.submissionStatus = e.submissionStatus;
   return view;
 }

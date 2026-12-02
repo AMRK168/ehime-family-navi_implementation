@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/maps/maps_links.dart';
 import '../../../models/event.dart';
 import '../../common/format/date_format.dart';
 import '../../common/format/category_labels.dart';
@@ -43,6 +44,13 @@ class EventInfoSection extends StatelessWidget {
     return startUnknown || endUnknown ? unknownTimeNote : null;
   }
 
+  Future<void> _openRoute(BuildContext context, Uri route) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await ExternalLauncher.openUrl(route.toString())) {
+      messenger.showSnackBar(const SnackBar(content: Text('地図を開けませんでした')));
+    }
+  }
+
   Future<void> _call(BuildContext context, String phone) async {
     final messenger = ScaffoldMessenger.of(context);
     if (!await ExternalLauncher.dial(phone)) {
@@ -54,6 +62,11 @@ class EventInfoSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final category = event.category;
     final phone = event.contactPhone;
+    // 不確かな場所名(missingFields)は目的地に使わない。座標があればそれで開く。
+    final route = directionsUri(
+      event,
+      locationName: _missing('locationName') ? null : event.locationName,
+    );
     return Column(
       children: [
         InfoRow(
@@ -66,6 +79,16 @@ class EventInfoSection extends StatelessWidget {
           icon: Icons.place_outlined,
           label: '場所',
           value: _text(event.locationName, 'locationName'),
+          action: route == null
+              ? null
+              : OutlinedButton.icon(
+                  onPressed: () => _openRoute(context, route),
+                  icon: const Icon(Icons.directions_outlined, size: 18),
+                  label: const Text('地図でルートを見る'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
         ),
         InfoRow(
           icon: Icons.category_outlined,
