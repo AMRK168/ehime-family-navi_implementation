@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,7 @@ import '../../../models/event.dart';
 /// イベントの共有。見ているイベントのページへのリンクを、LINEで送れる。
 ///
 /// - 「LINEで共有」: LINEの共有画面を開く(スマホはLINEアプリ、PCはLINEのWeb共有)。
-///   リンクは今開いているこのアプリのURL + `#/event/{eventId}`。開くとそのイベントの詳細が出る。
+///   リンクは `{アプリのURL}/e/{eventId}`(プレビューにイベント名・日付・場所が出る)。開くとそのイベントの詳細が出る。
 /// - 「リンクをコピー」: 同じリンクをクリップボードへ。
 /// - 「家族に共有」トグルは、同じリンクのQRコードを出す。画面内の表示切替だけで、保存もサーバー送信もしない(既定ON)。
 /// 共有の操作は `event_shared`(target = line / copy)として記録する。
@@ -47,8 +48,12 @@ class _ShareSectionState extends ConsumerState<ShareSection> {
     _log('line');
     final messenger = ScaffoldMessenger.of(context);
     // ブラウザのポップアップ制限に掛からないよう、クリック操作の中で直接開く。
+    // Flutter Web では defaultTargetPlatform がブラウザの OS(iPhone / Android)を表す。
+    final mobile =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android;
     launchUrl(
-      lineShareUri(url: _link, text: shareTextOf(widget.event)),
+      lineShareUri(url: _link, text: shareTextOf(widget.event), mobile: mobile),
       mode: LaunchMode.externalApplication,
     ).then((opened) {
       if (!opened) {

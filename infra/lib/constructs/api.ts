@@ -1,4 +1,4 @@
-import { Duration } from 'aws-cdk-lib';
+import { Duration, Stack } from 'aws-cdk-lib';
 import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
@@ -31,6 +31,8 @@ export class BackendHttpApi extends Construct {
   public readonly stage: apigw.HttpStage;
   /** ステージ名(prod)込みの URL。末尾スラッシュなし。 */
   public readonly apiUrl: string;
+  /** API のドメイン(ステージなし)。CloudFront の中継先に使う。 */
+  public readonly apiDomain: string;
 
   constructor(scope: Construct, id: string, props: HttpApiProps) {
     super(scope, id);
@@ -57,6 +59,8 @@ export class BackendHttpApi extends Construct {
     const publicRoutes: Array<[string, string]> = [
       ['AuthRoute', '/auth/{proxy+}'],
       ['AdminRoute', '/admin/{proxy+}'],
+      // 共有リンクのプレビュー用ページ(LINE などがログインなしで読みに来る)。CloudFront の /e/* から中継される。
+      ['SharePageRoute', '/e/{proxy+}'],
     ];
     for (const [routeId, path] of publicRoutes) {
       new apigw.HttpRoute(this, routeId, {
@@ -88,5 +92,6 @@ export class BackendHttpApi extends Construct {
       throttle: { rateLimit: THROTTLE_RATE_LIMIT, burstLimit: THROTTLE_BURST_LIMIT },
     });
     this.apiUrl = this.stage.url.replace(/\/+$/, '');
+    this.apiDomain = `${this.api.apiId}.execute-api.${Stack.of(this).region}.amazonaws.com`;
   }
 }

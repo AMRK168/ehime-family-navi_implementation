@@ -1,6 +1,6 @@
 import { CfnOutput, Stack, Tags, type StackProps } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
-import type { DeployConfig } from './config';
+import { STAGE_NAME, type DeployConfig } from './config';
 import { BackendHttpApi } from './constructs/api';
 import { GuestAuth } from './constructs/auth';
 import { DataTables } from './constructs/data';
@@ -44,7 +44,13 @@ export class EhimeNaviStack extends Stack {
       userPool: auth.userPool,
       userPoolClient: auth.userPoolClient,
     });
-    const web = new WebHosting(this, 'Web', { mapsApiKey: config.mapsApiKey });
+    const web = new WebHosting(this, 'Web', {
+      mapsApiKey: config.mapsApiKey,
+      shareApi: { domain: api.apiDomain, stage: STAGE_NAME },
+    });
+    // 共有リンクのページが、アプリへの転送先と og:url / og:image を絶対URLで書くため。
+    // (CloudFront → API の参照と向きが逆なので循環しない: Lambda の環境変数 → CloudFront → API 本体)
+    fns.apiFunction.addEnvironment('WEB_APP_URL', web.siteUrl);
     new CollectSchedule(this, 'CollectSchedule', { collectFunction: fns.collectFunction });
 
     new MailIdentities(this, 'Mail', { senderEmail: config.senderEmail, operatorEmail: config.operatorEmail });

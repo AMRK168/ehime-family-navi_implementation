@@ -19,6 +19,12 @@ export interface ApiRequest {
 export interface ApiResponse {
   status: number;
   body: unknown;
+  /** あれば JSON ではなくこの HTML をそのまま返す(共有リンクのプレビュー用ページ)。 */
+  html?: string;
+}
+
+export function okHtml(html: string, status = 200): ApiResponse {
+  return { status, body: null, html };
 }
 
 export type ErrorCode =

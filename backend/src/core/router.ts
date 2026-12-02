@@ -11,6 +11,7 @@ import * as logs from './handlers/logs.js';
 import * as myListings from './handlers/myListings.js';
 import * as recommend from './handlers/recommend.js';
 import * as reservations from './handlers/reservations.js';
+import * as sharePage from './handlers/sharePage.js';
 import * as submissions from './handlers/submissions.js';
 import * as uploads from './handlers/uploads.js';
 import * as visits from './handlers/visits.js';
@@ -29,6 +30,8 @@ type Route =
 const ROUTES: Route[] = [
   { method: 'POST', path: '/auth/guest', auth: 'none', handler: auth.guest },
   { method: 'POST', path: '/auth/refresh', auth: 'none', handler: auth.refresh },
+  // 共有リンク(LINE などのプレビュー用 HTML)。ゲスト認証なしで読める。公開済みのイベントだけ。
+  { method: 'GET', path: '/e/:eventId', auth: 'none', handler: sharePage.page },
 
   { method: 'GET', path: '/events', auth: 'user', handler: events.list },
   { method: 'GET', path: '/events/recommend', auth: 'user', handler: recommend.recommend },
@@ -131,6 +134,6 @@ export async function handle(req: ApiRequest, deps: Deps): Promise<ApiResponse> 
       res = fail('INTERNAL_ERROR', 500, '通信に失敗しました。時間をおいてもう一度お試しください');
     }
   }
-  if (res.status >= 400) return res;
+  if (res.status >= 400 || res.html !== undefined) return res;
   return { status: res.status, body: { ...(res.body as Record<string, unknown>), meta: { requestId } } };
 }

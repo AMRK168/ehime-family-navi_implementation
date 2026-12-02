@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import { RemovalPolicy } from 'aws-cdk-lib';
+import { Duration, RemovalPolicy } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as s3 from 'aws-cdk-lib/aws-s3';
@@ -13,6 +13,8 @@ export const WEB_BUILD_DIR = path.resolve(__dirname, '..', '..', '..', 'app', 'b
 export interface WebHostingProps {
   /** ブラウザ用の Google Maps JavaScript API キー。未指定なら地図は案内文になる。 */
   mapsApiKey?: string;
+  /** 共有リンク(/e/*)の中継先 API。ドメインはステージなし、stage は `prod` など。 */
+  shareApi?: { domain: string; stage: string };
 }
 
 /** 配信する config.js の中身(app/web/config.example.js と同じ形)。キーは JSON 文字列として埋め込む。 */
@@ -55,6 +57,27 @@ export class WebHosting extends Construct {
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         compress: true,
       },
+      // 共有リンク(/e/{eventId})は API に中継し、イベントごとの og タグ付きページを返す(backend の sharePage)。
+      // アプリと同じドメインのURLにするため、別ドメインの API を直接共有しない。5分キャッシュ、クエリ・Cookie は渡さない。
+      additionalBehaviors: props.shareApi
+        ? {
+          '/e/*': {
+            origin: new origins.HttpOrigin(props.shareApi.domain, {
+              originPath: `/${props.shareApi.stage}`,
+              protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+            }),
+            viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+            cachePolicy: new cloudfront.CachePolicy(this, 'SharePageCache', {
+              comment: 'ehime-navi-v2 share pages',
+              minTtl: Duration.seconds(0),
+              defaultTtl: Duration.minutes(5),
+              maxTtl: Duration.hours(1),
+            }),
+            compress: true,
+          },
+        }
+        : undefined,
       errorResponses: [
         { httpStatus: 403, responseHttpStatus: 200, responsePagePath: '/index.html' },
         { httpStatus: 404, responseHttpStatus: 200, responsePagePath: '/index.html' },

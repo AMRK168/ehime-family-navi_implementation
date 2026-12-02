@@ -59,6 +59,14 @@ export function createLambdaHandler(deps: Deps): (event: HttpApiEvent) => Promis
       return preflight;
     }
     const res = await handle(toApiRequest(event, deps.config.stagePrefix), deps);
+    if (res.html !== undefined) {
+      // 共有リンクのプレビュー用ページ。CloudFront が短時間キャッシュする。
+      return {
+        statusCode: res.status,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+        body: res.html,
+      };
+    }
     return {
       statusCode: res.status,
       headers: { 'content-type': 'application/json; charset=utf-8' },

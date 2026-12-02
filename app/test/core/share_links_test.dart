@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('eventShareUri', () {
-    test('開いているURLの場所に、#/event/{id} を付ける', () {
-      final uri = eventShareUri('evt_1', base: Uri.parse('https://d111.cloudfront.net/'));
-      expect(uri.toString(), 'https://d111.cloudfront.net/#/event/evt_1');
+    test('公開環境では /e/{id}(サーバーがプレビュー付きページを返して詳細へ転送する)', () {
+      final uri = eventShareUri(
+        'evt_1',
+        base: Uri.parse('https://d111.cloudfront.net/?a=1#/home'),
+      );
+      expect(uri.toString(), 'https://d111.cloudfront.net/e/evt_1');
     });
 
     test('ポート・パスは残し、クエリと既存のフラグメントは捨てる', () {
@@ -19,8 +22,11 @@ void main() {
       expect(uri.toString(), 'http://localhost:8080/app/#/event/evt_1');
     });
 
-    test('作ったリンクから、同じIDを取り出せる(往復)', () {
-      final uri = eventShareUri('evt_a-1_B', base: Uri.parse('https://example.com/'));
+    test('作ったリンクから、同じIDを取り出せる(往復。開発中の #/event 形式)', () {
+      final uri = eventShareUri(
+        'evt_a-1_B',
+        base: Uri.parse('http://localhost:8080/'),
+      );
       expect(eventIdFromFragment(uri.fragment), 'evt_a-1_B');
     });
   });
@@ -32,10 +38,24 @@ void main() {
     });
 
     test('形式が違う・空・想定外の文字は無視する(外部から来る値を遷移に使わない)', () {
-      for (final f in ['', '/', '/home', '/event/', '/event/../x', '/event/a/b', '/event/%3Cscript%3E', '/event/a b', '/events/evt_1']) {
+      for (final f in [
+        '',
+        '/',
+        '/home',
+        '/event/',
+        '/event/../x',
+        '/event/a/b',
+        '/event/%3Cscript%3E',
+        '/event/a b',
+        '/events/evt_1',
+      ]) {
         expect(eventIdFromFragment(f), isNull, reason: f);
       }
-      expect(eventIdFromFragment('/event/${'a' * 65}'), isNull, reason: '長すぎるID');
+      expect(
+        eventIdFromFragment('/event/${'a' * 65}'),
+        isNull,
+        reason: '長すぎるID',
+      );
     });
   });
 
@@ -49,7 +69,26 @@ void main() {
       expect(uri.queryParameters['url'], 'https://example.com/#/event/evt_1');
       expect(uri.queryParameters['text'], 'えひめファミリーナビ: 秋まつり(11/21〜)');
       // フラグメントの # が生のまま残ると、LINE側でURLが途切れる。
-      expect(uri.toString().contains('url=https%3A%2F%2Fexample.com%2F%23%2Fevent%2Fevt_1'), isTrue, reason: uri.toString());
+      expect(
+        uri.toString().contains(
+          'url=https%3A%2F%2Fexample.com%2F%23%2Fevent%2Fevt_1',
+        ),
+        isTrue,
+        reason: uri.toString(),
+      );
+
+      // スマホは LINE 公式の URL スキーム。本文とリンクを1通にまとめ、空白は %20(+ だと LINE でそのまま出る)。
+      final mobile = lineShareUri(
+        url: Uri.parse('https://example.com/e/evt_1'),
+        text: 'えひめ 秋まつり',
+        mobile: true,
+      );
+      expect(mobile.toString(), startsWith('https://line.me/R/share?text='));
+      expect(mobile.toString(), isNot(contains('+')));
+      expect(
+        mobile.queryParameters['text'],
+        'えひめ 秋まつり\nhttps://example.com/e/evt_1',
+      );
     });
   });
 
@@ -63,7 +102,11 @@ void main() {
       );
       expect(shareTextOf(withDate), contains('秋まつり'));
       expect(shareTextOf(withDate), contains('11/21'));
-      const noDate = Event(eventId: 'e', title: '秋まつり', source: EventSource.userSubmitted);
+      const noDate = Event(
+        eventId: 'e',
+        title: '秋まつり',
+        source: EventSource.userSubmitted,
+      );
       expect(shareTextOf(noDate), 'えひめファミリーナビ: 秋まつり');
     });
   });

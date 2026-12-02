@@ -17,6 +17,11 @@ function setCors(res: ServerResponse): void {
 }
 
 function sendJson(res: ServerResponse, r: ApiResponse): void {
+  if (r.html !== undefined) {
+    res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(r.html);
+    return;
+  }
   res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(r.body));
 }

@@ -78,14 +78,13 @@ void main() {
     await tester.pump();
 
     expect(launched, hasLength(1));
+    // テスト環境の既定の OS は Android なので、スマホ向けの LINE 公式 URL スキームになる。
     final url = Uri.parse(launched.single.substring('launch:'.length));
-    expect(url.host, 'social-plugins.line.me');
-    expect(url.path, '/lineit/share');
-    expect(
-      Uri.parse(url.queryParameters['url']!).fragment,
-      '/event/evt_share1',
-    );
-    expect(url.queryParameters['text'], contains('秋のマルシェ'));
+    expect(url.host, 'line.me');
+    expect(url.path, '/R/share');
+    final message = url.queryParameters['text']!;
+    expect(message, contains('秋のマルシェ'));
+    expect(message, contains('#/event/evt_share1'));
 
     final logs = h.logsOf('event_shared');
     expect(logs, hasLength(1));
