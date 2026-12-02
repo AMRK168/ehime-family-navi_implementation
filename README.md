@@ -9,7 +9,9 @@
 
 ## 公開中のアプリ
 
-**https://d3tjck4xvdrmub.cloudfront.net**(スマホ・PC のブラウザで開けます。ログイン不要)
+### [https://d3tjck4xvdrmub.cloudfront.net](https://d3tjck4xvdrmub.cloudfront.net)
+
+スマホ・PC のブラウザで開けます。ログインは不要です。
 
 - 開発中の動作確認用の環境です(AWS の開発用アカウント、Free プラン)。実装期間の終わりに停止することがあります。
 - イベントは、愛媛県内の自治体の公式サイトから AI が毎日集めた実在のものです。お出かけの前には、必ず主催者の情報をご確認ください。
