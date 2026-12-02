@@ -22,13 +22,25 @@ class EventInfoSection extends StatelessWidget {
     return value;
   }
 
-  String _period() {
-    final hasStart = !_missing('startDate') && event.startDate != null;
-    final hasEnd = !_missing('endDate') && event.endDate != null;
-    return formatEventPeriod(
-      hasStart ? event.startDate : null,
-      hasEnd ? event.endDate : null,
-    );
+  /// 時刻が分からないときに日時の下へ出す案内。
+  static const String unknownTimeNote = '開始・終了の時刻は不明です。主催者へご確認ください';
+
+  bool get _hasStart => !_missing('startDate') && event.startDate != null;
+  bool get _hasEnd => !_missing('endDate') && event.endDate != null;
+
+  String _period() => formatEventPeriod(
+    _hasStart ? event.startDate : null,
+    _hasEnd ? event.endDate : null,
+    startHasTime: event.startHasTime,
+    endHasTime: event.endHasTime,
+  );
+
+  /// 日付はあるが時刻が無い(AI収集など)ときだけ案内を出す。日付も無ければ「—」だけにする。
+  String? _periodNote() {
+    if (!_hasStart && !_hasEnd) return null;
+    final startUnknown = _hasStart && !event.startHasTime;
+    final endUnknown = _hasEnd && !event.endHasTime;
+    return startUnknown || endUnknown ? unknownTimeNote : null;
   }
 
   Future<void> _call(BuildContext context, String phone) async {
@@ -44,7 +56,12 @@ class EventInfoSection extends StatelessWidget {
     final phone = event.contactPhone;
     return Column(
       children: [
-        InfoRow(icon: Icons.event_outlined, label: '日時', value: _period()),
+        InfoRow(
+          icon: Icons.event_outlined,
+          label: '日時',
+          value: _period(),
+          note: _periodNote(),
+        ),
         InfoRow(
           icon: Icons.place_outlined,
           label: '場所',

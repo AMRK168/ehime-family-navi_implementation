@@ -52,7 +52,9 @@ class _ShareSectionState extends ConsumerState<ShareSection> {
       mode: LaunchMode.externalApplication,
     ).then((opened) {
       if (!opened) {
-        messenger.showSnackBar(const SnackBar(content: Text('LINEの共有画面を開けませんでした')));
+        messenger.showSnackBar(
+          const SnackBar(content: Text('LINEの共有画面を開けませんでした')),
+        );
       }
     });
   }

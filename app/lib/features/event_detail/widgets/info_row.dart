@@ -8,12 +8,16 @@ class InfoRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.note,
     this.onTap,
   });
 
   final IconData icon;
   final String label;
   final String value;
+
+  /// 値の下に出す補足(例: 「時刻は不明です。…」)。null なら出さない。
+  final String? note;
   final VoidCallback? onTap;
 
   @override
@@ -44,6 +48,15 @@ class InfoRow extends StatelessWidget {
                       decoration: tappable ? TextDecoration.underline : null,
                     ),
                   ),
+                  if (note != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      note!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

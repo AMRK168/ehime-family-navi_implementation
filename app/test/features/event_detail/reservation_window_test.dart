@@ -40,7 +40,10 @@ void main() {
   });
 
   test('終了日なしは開始日の1日だけ', () {
-    final w = ReservationWindow.of(_event(start: DateTime(2026, 12, 1, 9)), now);
+    final w = ReservationWindow.of(
+      _event(start: DateTime(2026, 12, 1, 9)),
+      now,
+    );
     expect(w.first, DateTime(2026, 12, 1));
     expect(w.last, DateTime(2026, 12, 1));
   });

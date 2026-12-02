@@ -6,6 +6,10 @@ DateTime? parseDateTime(Object? value) {
   return DateTime.tryParse(value);
 }
 
+/// 時刻を含む日時文字列か(`2026-11-03T09:00:00Z` は true、`2026-11-03` は false)。
+/// AI収集のイベントは日付だけ(時刻不明)で届くため、表示で 0:00 と断言しないために使う。
+bool hasTimePart(Object? value) => value is String && value.contains('T');
+
 /// 日時を UTC の ISO 8601 文字列にする(例 `2026-11-03T09:00:00.000Z`)。
 String? toApiDateTime(DateTime? value) => value?.toUtc().toIso8601String();
 

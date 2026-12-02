@@ -12,6 +12,7 @@ import 'widgets/event_info_section.dart';
 import 'widgets/reservation_button.dart';
 import 'widgets/share_section.dart';
 import 'widgets/visit_button.dart';
+import 'widgets/visit_caution_note.dart';
 
 /// S-06 イベント詳細。`initialEvent` があれば即表示し、`getById` の結果が来たら差し替える。
 class EventDetailScreen extends ConsumerStatefulWidget {
@@ -83,6 +84,8 @@ class _Body extends StatelessWidget {
         EventHeader(event: event),
         gap,
         EventInfoSection(event: event),
+        const SizedBox(height: 8),
+        const VisitCautionNote(),
         if (event.isAiCollected) ...[gap, AiCollectedNotice(event: event)],
         gap,
         ReservationButton(event: event, via: via),

@@ -34,17 +34,29 @@ String formatDateTimeJa(DateTime? value) {
 }
 
 /// 開催期間: 同日なら `日付 9:00〜17:00`、複数日なら `開始〜終了`。どちらも無ければ `—`。
-String formatEventPeriod(DateTime? start, DateTime? end) {
+/// [startHasTime] / [endHasTime] が false の側は時刻を出さず日付だけにする(時刻不明を 0:00 と見せないため)。
+String formatEventPeriod(
+  DateTime? start,
+  DateTime? end, {
+  bool startHasTime = true,
+  bool endHasTime = true,
+}) {
   final s = _local(start);
   final e = _local(end);
+  String one(DateTime d, bool withTime) =>
+      withTime ? formatDateTimeJa(d) : formatDateJa(d);
   if (s == null && e == null) return kNoValue;
-  if (s == null) return '〜 ${formatDateTimeJa(e)}';
-  if (e == null) return formatDateTimeJa(s);
+  if (s == null) return '〜 ${one(e!, endHasTime)}';
+  if (e == null) return one(s, startHasTime);
   final sameDay = s.year == e.year && s.month == e.month && s.day == e.day;
   if (sameDay) {
-    return '${formatDateJa(s)} ${formatTimeJa(s)}〜${formatTimeJa(e)}';
+    if (!startHasTime && !endHasTime) return formatDateJa(s);
+    if (startHasTime && endHasTime) {
+      return '${formatDateJa(s)} ${formatTimeJa(s)}〜${formatTimeJa(e)}';
+    }
+    return one(s, startHasTime);
   }
-  return '${formatDateTimeJa(s)}〜${formatDateTimeJa(e)}';
+  return '${one(s, startHasTime)}〜${one(e, endHasTime)}';
 }
 
 /// `2026年11月`(カレンダー見出し向け)。

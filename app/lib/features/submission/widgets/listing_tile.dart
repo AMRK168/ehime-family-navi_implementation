@@ -56,7 +56,12 @@ class ListingTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    formatEventPeriod(event.startDate, event.endDate),
+                    formatEventPeriod(
+                      event.startDate,
+                      event.endDate,
+                      startHasTime: event.startHasTime,
+                      endHasTime: event.endHasTime,
+                    ),
                     style: theme.textTheme.bodySmall,
                   ),
                   Text(

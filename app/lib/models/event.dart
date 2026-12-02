@@ -20,6 +20,8 @@ class Event {
     this.longitude,
     this.startDate,
     this.endDate,
+    this.startHasTime = true,
+    this.endHasTime = true,
     this.category,
     this.imageUrl,
     this.sourceUrl,
@@ -42,6 +44,11 @@ class Event {
   /// UTC。表示時に `toLocal()` する(`format/date_format.dart` が行う)。
   final DateTime? startDate;
   final DateTime? endDate;
+
+  /// API の値が時刻を含んでいたか。AI収集のイベントは日付だけ(時刻不明)で届くため false になる。
+  /// false のとき、表示は日付だけにして「時刻は不明」と案内する(0:00 と断言しない)。
+  final bool startHasTime;
+  final bool endHasTime;
   final String? category;
   final String? imageUrl;
 
@@ -80,6 +87,8 @@ class Event {
     longitude: (json['longitude'] as num?)?.toDouble(),
     startDate: parseDateTime(json['startDate']),
     endDate: parseDateTime(json['endDate']),
+    startHasTime: hasTimePart(json['startDate']),
+    endHasTime: hasTimePart(json['endDate']),
     category: json['category'] as String?,
     imageUrl: json['imageUrl'] as String?,
     source: json['source'] as String? ?? EventSource.userSubmitted,
@@ -106,8 +115,13 @@ class Event {
     'locationName': locationName,
     'latitude': latitude,
     'longitude': longitude,
-    'startDate': toApiDateTime(startDate),
-    'endDate': toApiDateTime(endDate),
+    // 時刻不明のものは日付だけで書き戻す(fromJson で同じ扱いに戻るように)。
+    'startDate': startHasTime || startDate == null
+        ? toApiDateTime(startDate)
+        : formatYmd(startDate!),
+    'endDate': endHasTime || endDate == null
+        ? toApiDateTime(endDate)
+        : formatYmd(endDate!),
     'category': category,
     'imageUrl': imageUrl,
     'source': source,

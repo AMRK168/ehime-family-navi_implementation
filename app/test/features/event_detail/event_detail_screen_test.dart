@@ -149,6 +149,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('公式ページを開く'), 200);
     final button = find.widgetWithText(OutlinedButton, '公式ページを開く');
     expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    // お出かけ前の注意書きが入って下に寄ったため、ボタン全体を画面内に入れてから押す。
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pump();
     expect(find.textContaining('公式ページを開けませんでした'), findsOneWidget);
@@ -181,6 +184,12 @@ void main() {
       tester,
       const Event(eventId: 'e1', title: 't', source: EventSource.userSubmitted),
     );
+    // 一覧は遅延生成のため、予約ボタンが見える位置までスクロールする。
+    await tester.scrollUntilVisible(
+      find.text('予約する'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     final button = find.widgetWithText(FilledButton, '予約する');
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     expect(find.text('開催日が未定のため、予約できません'), findsOneWidget);
@@ -201,13 +210,22 @@ void main() {
         ),
       ],
     );
+    await tester.scrollUntilVisible(
+      find.textContaining('予約済み('),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('予約済み('), findsOneWidget);
   });
 
   testWidgets('行ってきた: 記録 → ✓表示 → 再タップで取消', (tester) async {
     await _pump(tester, _event(source: EventSource.userSubmitted));
     // 共有欄が下に付いて画面が長くなったので、下端ではなく対象のボタンが見える位置までスクロールする(一覧は遅延生成)。
-    await tester.scrollUntilVisible(find.text('行ってきた'), 120, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('行ってきた'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('あなただけに表示される記録です'), findsOneWidget);
     await tester.tap(find.text('行ってきた'));
