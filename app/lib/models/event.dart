@@ -31,6 +31,7 @@ class Event {
     this.createdAt,
     this.contactPhone,
     this.placeId,
+    this.municipality,
     this.submissionStatus,
     this.recommendReasons = const [],
   });
@@ -73,6 +74,9 @@ class Event {
   /// 場所の Google place_id(座標を Google から取ったときだけ入る)。地図アプリで目的地を正確に指すのに使う。
   final String? placeId;
 
+  /// 市町の識別子(例: `matsuyama`)。サーバーが場所や収集元から決める。分からなければ null。
+  final String? municipality;
+
   /// `/my-listings` のみ入る(`pending` `approved` `published` など)。
   final String? submissionStatus;
 
@@ -106,6 +110,7 @@ class Event {
     createdAt: parseDateTime(json['createdAt']),
     contactPhone: json['contactPhone'] as String?,
     placeId: json['placeId'] as String?,
+    municipality: json['municipality'] as String?,
     submissionStatus: json['submissionStatus'] as String?,
     recommendReasons: [
       for (final r in (json['recommendReasons'] as List<dynamic>? ?? const []))
@@ -139,6 +144,7 @@ class Event {
     'createdAt': toApiDateTime(createdAt),
     'contactPhone': contactPhone,
     'placeId': placeId,
+    'municipality': municipality,
     'submissionStatus': submissionStatus,
     if (recommendReasons.isNotEmpty) 'recommendReasons': recommendReasons,
   };

@@ -1,5 +1,6 @@
 import 'package:ehime_navi_app/app/main_navigation_providers.dart';
 import 'package:ehime_navi_app/features/locked/group_locked_screen.dart';
+import 'package:ehime_navi_app/features/locked/instagram/instagram_post_providers.dart';
 import 'package:ehime_navi_app/features/locked/localens_locked_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +31,9 @@ List<String> _mockUrlLauncher(Set<String> openable) {
 }
 
 void main() {
-  testWidgets('グループ封鎖ページ: 表示時に locked_page_view、ボタンで alt_app_launch', (tester) async {
+  testWidgets('グループ封鎖ページ: 表示時に locked_page_view、ボタンで alt_app_launch', (
+    tester,
+  ) async {
     final calls = _mockUrlLauncher({'https'});
     final h = await TestHarness.create();
     h.container.read(selectedTabProvider.notifier).select(MainTab.group);
@@ -66,9 +69,16 @@ void main() {
     expect(find.text('アプリを開けませんでした'), findsOneWidget);
   });
 
-  testWidgets('LocaLens封鎖ページ: 非表示のタブでは locked_page_view を記録しない', (tester) async {
-    final calls = _mockUrlLauncher({'https'});
-    final h = await TestHarness.create();
+  testWidgets('LocaLens封鎖ページ: 非表示のタブでは locked_page_view を記録しない', (
+    tester,
+  ) async {
+    final calls = _mockUrlLauncher({'https', 'instagram'});
+    // 投稿に載せるイベントの候補は読み込めない状態でよい(イベントを載せずに開く操作を確かめる)。
+    final h = await TestHarness.create(
+      overrides: [
+        instagramCandidatesProvider.overrideWith((ref) async => const []),
+      ],
+    );
 
     await tester.pumpWidget(h.app(const LocaLensLockedScreen()));
     await tester.pump();
@@ -83,12 +93,16 @@ void main() {
       'page': 'localens',
     });
 
-    await tester.tap(find.text('Instagramを開く'));
+    // ボタンで投稿文を用意する画面が出る。イベントを載せずに開くと、Instagram の投稿画面(テストの既定の OS は Android)。
+    await tester.tap(find.text('Instagramに投稿する'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('イベントを載せずにInstagramを開く'));
     await tester.pump();
     await tester.pump();
     expect(h.logsOf('alt_app_launch').single['payload'], {
       'target': 'instagram',
+      'withEvent': false,
     });
-    expect(calls, ['launch:https://www.instagram.com/']);
+    expect(calls, ['launch:instagram://camera']);
   });
 }

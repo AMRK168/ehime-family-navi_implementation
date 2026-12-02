@@ -67,6 +67,12 @@ abstract final class AnalyticsKeys {
   static const String familyShape = 'familyShape';
   static const String interestCount = 'interestCount';
 
+  /// `alt_app_launch`(instagram): 投稿文にイベントを載せたか。
+  static const String withEvent = 'withEvent';
+
+  /// `alt_app_launch`(instagram): 投稿の種類(visited / planned / wish)。
+  static const String postKind = 'postKind';
+
   static const Set<String> allowed = {
     isColdStart,
     screen,
@@ -85,6 +91,8 @@ abstract final class AnalyticsKeys {
     municipality,
     familyShape,
     interestCount,
+    withEvent,
+    postKind,
   };
 }
 

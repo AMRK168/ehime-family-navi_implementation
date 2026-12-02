@@ -22,6 +22,7 @@ class LockedPageBody extends ConsumerWidget {
     required this.description,
     required this.buttonLabel,
     required this.webUri,
+    this.onPressed,
   });
 
   /// このページが載っているタブ(表示された瞬間の検知に使う)。
@@ -38,7 +39,15 @@ class LockedPageBody extends ConsumerWidget {
   final String buttonLabel;
   final Uri webUri;
 
+  /// 指定するとボタンはこれを呼ぶ([webUri] を直接開かず、記録も呼び出し側が行う)。
+  /// LocaLens は投稿文を用意する画面を挟むため使う。
+  final void Function(BuildContext context)? onPressed;
+
   Future<void> _launch(BuildContext context, WidgetRef ref) async {
+    if (onPressed case final custom?) {
+      custom(context);
+      return;
+    }
     ref.read(analyticsProvider).log(AnalyticsEvents.altAppLaunch, {
       AnalyticsKeys.target: target,
     });
