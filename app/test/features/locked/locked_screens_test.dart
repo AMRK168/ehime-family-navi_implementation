@@ -52,7 +52,7 @@ void main() {
     final launches = h.logsOf('alt_app_launch');
     expect(launches, hasLength(1));
     expect(launches.single['payload'], {'target': 'line'});
-    expect(calls, ['launch:https://line.me/R/']);
+    expect(calls, ['launch:https://line.me/R/nv/chat']);
     expect(find.text('アプリを開けませんでした'), findsNothing);
   });
 
@@ -65,7 +65,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(calls, ['launch:https://line.me/R/']);
+    expect(calls, ['launch:https://line.me/R/nv/chat']);
     expect(find.text('アプリを開けませんでした'), findsOneWidget);
   });
 

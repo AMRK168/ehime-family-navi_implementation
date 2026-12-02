@@ -162,7 +162,7 @@
 | 7 | クラッシュログは端末内のみ(最大20件、サーバー送信なし) |
 | 8 | 天気ヒントは今回作らない。共有リンクの受信は 20 を参照(`ehime-navi://` 形式は使わない) |
 | 9 | 電話番号はフロントでは申請フォームのメモリ上のみで保持し、ログ・端末保存・属性に残さない。サーバー側もログ payload から禁止キーを除去する |
-| 10 | ブラウザ版の差分: LINE / Instagram は Web URL(`https://line.me/R/`、`https://www.instagram.com/`)を新しいタブで開く。地図は Google Maps JavaScript API を `web/config.js` の `mapsApiKey` で実行時に読み込む(キー空なら案内文)。`config.js` は git に載せず(雛形 `config.example.js`)、AWS ではデプロイ時の `MAPS_API_KEY` から infra が作る。地図上のボタンと描画は `pointer_interceptor` で包む。画像は CloudFront に CORS ヘッダを付けて配信 |
+| 10 | ブラウザ版の差分: LINE / Instagram は Web URL を新しいタブで開く(グループの「LINEを開く」は LINE 公式の `https://line.me/R/nv/chat`。`https://line.me/R/` だけだと LINE アプリがエラーを出すため。Instagram は No.34)。地図は Google Maps JavaScript API を `web/config.js` の `mapsApiKey` で実行時に読み込む(キー空なら案内文)。`config.js` は git に載せず(雛形 `config.example.js`)、AWS ではデプロイ時の `MAPS_API_KEY` から infra が作る。地図上のボタンと描画は `pointer_interceptor` で包む。画像は CloudFront に CORS ヘッダを付けて配信 |
 | 11 | 収集の優先度(プロジェクトオーナー提案 2026-11-10): `priority` = top(毎日)/ high(4日に1回)/ standard(週1回、既定)/ low(2週に1回)。EventBridge は毎日起動し、実行時に「前回の収集完了から間隔が過ぎたサイト」だけを、優先度の高い順 → 遅れの大きい順に処理する。失敗・延期したサイトは lastCollectedAt を更新しないので、次回は遅れた分だけ先に回る |
 | 12 | Gemini の上限対応: 429 は再試行しない。日次上限(PerDay)または自前の1日の呼び出し上限(`GEMINI_DAILY_BUDGET`、既定18)に当たったら、そのサイトと残りを「延期」にして実行を止める。短時間の上限(rate)はそのサイトだけ延期し、3回続いたら止める。5xx のみ最大2回再試行。呼び出し間隔は最小 `GEMINI_MIN_INTERVAL_MS`(既定3000)。当日(JST)の実行済み呼び出し数を差し引くので、手動の再実行でも日次の枠を超えない。実行時間が9分を超えたら残りを延期 |
 | 13 | 延期の記録: `sourceSites.lastResult.status = "deferred"`(理由つき)と、`collectionRuns` の `sitesDeferred` / `deferred[]` / `stoppedReason` / `sitesNotDue` / `callBudget`。延期は失敗(`sitesFailed`)に数えない |

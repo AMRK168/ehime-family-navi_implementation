@@ -7,7 +7,11 @@ import 'widgets/locked_page_body.dart';
 class GroupLockedScreen extends StatelessWidget {
   const GroupLockedScreen({super.key});
 
-  static final Uri _lineWeb = Uri.parse('https://line.me/R/');
+  /// LINE 公式の URL スキームで「トーク一覧」を開く(LINE アプリが開くだけ)。
+  /// `https://line.me/R/` だけでは行き先が無く、LINE アプリが「最新バージョンにアップデートするか、
+  /// URLを確認してください」と出した(Android で確認 2026-12-02)。
+  /// https://developers.line.biz/ja/docs/line-login/using-line-url-scheme/
+  static final Uri _lineWeb = Uri.parse('https://line.me/R/nv/chat');
 
   @override
   Widget build(BuildContext context) {
