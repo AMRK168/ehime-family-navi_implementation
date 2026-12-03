@@ -102,7 +102,7 @@ npx cdk deploy --profile ehime-navi
 
 | 環境変数 | `-c` 名 | 既定 | 内容 |
 |---|---|---|---|
-| `GEMINI_MODEL` | `geminiModel` | `gemini-3.5-flash` | 使うモデルID |
+| `GEMINI_MODEL` | `geminiModel` | `gemini-3.5-flash-lite` | 使うモデルID |
 | `GOOGLE_GEOCODING_API_KEY` | `googleGeocodingApiKey` | なし | **サーバー用**の Google Geocoding API キー(イベントの場所名から緯度経度を探す)。未指定なら国土地理院の住所検索だけになり、AI収集イベントの多くは地図に出ない。**ブラウザ用の Maps JavaScript API キー(`web/config.js`)とは別のキーにし、API の制限を「Geocoding API」だけにする** |
 | `MAPS_API_KEY` | `mapsApiKey` | なし | **ブラウザ用**の Google Maps JavaScript API キー(地図検索の地図表示)。配信する `config.js` に入るため、**ページを開いた人には見える**(Maps JavaScript API の仕組み上、隠せない)。Google Cloud で「ウェブサイトの制限」に `WebAppUrl`、「API の制限」に Maps JavaScript API だけを登録し、1日の上限も設定する。`GOOGLE_GEOCODING_API_KEY` と同じキーは synth で拒否する。未指定なら地図は案内文 |
 | `GEOCODE_MAX_PER_RUN` | `geocodeMaxPerRun` | `100` | 1回の実行(収集・承認)で Google に問い合わせる回数の上限(課金の暴走防止) |
@@ -210,4 +210,3 @@ lib/constructs/notifications.ts  SES ID、Budgets
 - HTTP API が最も具体的なルートを優先する仕様に依拠している。`/auth/*` `/admin/*` が認証なしで通り、他が JWT 必須になることは、実環境で未確認。
 - JWT Authorizer が弾いたときの 401/403 の本文は API Gateway の形式(`{"message":"Unauthorized"}`)で、`api_contract_v2.md` のエラー形式とは異なる。
 - Cognito のユーザープールは Lite プラン。`AdminCreateUser` → `AdminInitiateAuth` が Lite で動くかは実環境で未確認。
-- Gemini のモデルID(既定 `gemini-3.5-flash`)が実在するかは未確認(backend/README の未検証事項と同じ)。

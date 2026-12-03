@@ -2,7 +2,11 @@ import { CollectError, errorMessage, QuotaExceededError } from './errors.js';
 import { buildPrompt, EVENT_RESPONSE_SCHEMA, type PromptContext } from './geminiPrompt.js';
 
 const ENDPOINT_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+/**
+ * 既定モデル。2026-12 に gemini-3.5-flash(実際は gemini-3.6-flash に転送される)が、2千トークン程度の入力でも
+ * 応答に2分前後かかり、60秒のタイムアウトで毎日4サイトが失敗した。flash-lite は同じページで同じ件数を2〜4秒で返した。
+ */
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_RETRIES = 2;
 const BASE_BACKOFF_MS = 1000;

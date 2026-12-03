@@ -52,7 +52,8 @@ const DESCRIPTION_RECURRING_TERMS = ['窓口', '毎週', '毎日', '随時', '�
 
 // 親子のお出かけ・交流ではなく、医療・行政手続き・議会・採用・企業向けにあたるものの語。タイトルに含まれていれば除外する。
 // (子育てサロン・親子教室・遊び場などの交流・体験は残す。方針はプロジェクトオーナーと合意済み 2026-11-10)
-const TITLE_ADMIN_SERVICE_TERMS = ['健診', '検診', '健康診査', '予防接種', 'ワクチン接種', '納税', '納付', '確定申告', '証明書の交付', '各種手続', '委員会日程', '審議会', '入札', '公募', '企業向け', '事業者向け', '採用試験', '職員採用'];
+// 「個別相談」は 2026-12-03 に「思春期の個別相談」(予約制の相談)が通ったため追加。
+const TITLE_ADMIN_SERVICE_TERMS = ['健診', '検診', '健康診査', '予防接種', 'ワクチン接種', '個別相談', '納税', '納付', '確定申告', '証明書の交付', '各種手続', '委員会日程', '審議会', '入札', '公募', '企業向け', '事業者向け', '採用試験', '職員採用'];
 
 const KNOWN_CATEGORIES = ['festival', 'exhibition', 'experience', 'market', 'performance', 'workshop', 'other'];
 
@@ -123,9 +124,21 @@ export function validateExtracted(raw: unknown, today: string): ValidationResult
   };
 }
 
-/** 重複判定キー: 全角半角・大小文字・空白を揃えた title + 開始日。 */
+// 告知ページの見出しに付く語尾。AI がページの見出しをそのまま使うか、催しの名前だけにするかで揺れる
+// (実例 2026-12-03: 「『ＪＡえひめ未来 農業まつり２０２６』 の開催について」と「JAえひめ未来 農業まつり2026」)。
+const TITLE_NOTICE_SUFFIX = /(を開催します|を開催しました|開催のお知らせ|のお知らせ|の開催について|開催について|について)$/;
+// 括弧・引用符。付け方が揺れるので比較では無視する。
+const TITLE_QUOTES = /[「」『』【】〔〕〈〉《》"'“”‘’`]/g;
+
+/**
+ * 重複判定キー: 名前 + 開始日。名前は全角半角・大小文字・空白・括弧と引用符・告知の語尾(「の開催について」など)を揃え、
+ * 丸括弧の中(読みがな・主催者などの補足)は無視する(実例: 「蔡翰平（さい かんぺい）ピアノリサイタル」と「蔡翰平ピアノリサイタル」)。
+ * 表示する名前は変えない(比較のときだけ揃える)。
+ */
 export function dedupeKey(title: string, startDate: string): string {
-  return `${title.normalize('NFKC').toLowerCase().replace(/\s+/g, '')}|${startDate}`;
+  const t = title.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const core = t.replace(/\([^()]*\)/g, '').replace(TITLE_QUOTES, '').replace(TITLE_NOTICE_SUFFIX, '');
+  return `${core || t}|${startDate}`;
 }
 
 export interface BatchResult {

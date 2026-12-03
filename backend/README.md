@@ -36,7 +36,7 @@ npm run dev          # http://localhost:3000
 | `OPERATOR_EMAIL` / `SENDER_EMAIL` | 掲載申請の通知先 / 送信元(SES)。収集時の User-Agent に `OPERATOR_EMAIL` を連絡先として載せる |
 | `ADMIN_API_KEY` | `X-Admin-Key` と照合(timingSafeEqual)。未設定なら管理API全拒否 |
 | `GEOCODE_DISABLED` | `1` / `true` で座標の取得を無効化(常に座標 null、外部通信なし)。`npm run smoke` はサーバー側にこれを渡して実行する |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | イベント収集(モデル既定 `gemini-3.5-flash`) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | イベント収集(モデル既定 `gemini-3.5-flash-lite`) |
 | `GOOGLE_GEOCODING_API_KEY` / `GEOCODE_MAX_PER_RUN` | 場所名から座標を探す Google Geocoding API のキー(**サーバー用**。ブラウザ用の Maps キーとは別)/ 1回の実行での問い合わせ上限(既定100)。キーが無ければ国土地理院だけで探す |
 | `STAGE_PREFIX` | API Gateway のステージ名(`/prod` などの接頭辞を除去) |
 | `PORT` / `LOCAL_DATA_DIR` / `LOCAL_TOKEN_SECRET` | ローカル専用。シークレット未設定なら `.local-data/token-secret` に1度だけ生成して再利用 |
@@ -131,7 +131,7 @@ npm run dev          # http://localhost:3000
 
 ## 未検証
 
-- **Gemini の実呼び出し**: API キーが無いため未実施。リクエスト形式・リトライ・応答パースは fetch を差し替えたテストでのみ確認している。モデル ID(既定 `gemini-3.5-flash`)が実在するか、`responseSchema` の仕様が現行 API と一致するかは未確認。応答のパース失敗は握りつぶさず、サイトの失敗理由に残る。
+- **Gemini の実呼び出し**: 2026-12-01 から公開環境で毎日実行している。`gemini-3.5-flash` は 2026-12 に応答が2分前後かかってタイムアウトしたため、既定を `gemini-3.5-flash-lite` に変えた(docs/development-log.md 3.11)。無料枠の1日の上限はモデルごとに異なるため、AI Studio のレート制限の画面で確認する。
 - **AWS 実環境**: DynamoDB / Cognito / S3 / SES / Lambda アダプタは型検査とバンドルのみ。実際の AWS 呼び出しは一度も実行していない(`lambdaApi` のイベント変換のみ、単体で確認)。
 - 国土地理院 API と実在サイトへの取得(robots.txt 取得を含む)は、外部通信を伴うため実行していない。Google Geocoding は 2026-11-11 に実キーで実測した(坂の上の雲ミュージアム・道後温泉本館などは ROOFTOP)。
 - `createGeocoder` は通信失敗の null も同一 `locationName` についてキャッシュする。Lambda のウォームな間は、一度失敗した場所名が再試行されない(再試行したい場合は approve に座標を手動指定する)。

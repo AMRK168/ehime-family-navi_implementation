@@ -151,7 +151,7 @@ await check('実績の集計と推奨優先度(3回未満は判断しない)', (
 await check('除外: 健診・検診・予防接種などのタイトルは admin_service。親子の交流・体験は残す', () => {
   const base = { isEvent: true, eventType: 'other', startDate: '2026-11-18', endDate: '2026-11-18', locationName: '保健センター', description: '案内', confidence: 0.9 };
   const reason = (title: string) => { const r = validateExtracted({ ...base, title }, TODAY); return r.ok ? 'ok' : r.reason; };
-  for (const t of ['５歳児健診', '秋の特定健診・がん検診', 'インフルエンザ予防接種', '乳幼児健康診査', '令和７年度決算審査特別委員会日程', '高卒採用を検討する企業向けのオンラインセミナー', '工事の入札説明会']) assert.equal(reason(t), 'admin_service', t);
+  for (const t of ['５歳児健診', '秋の特定健診・がん検診', 'インフルエンザ予防接種', '乳幼児健康診査', '令和７年度決算審査特別委員会日程', '高卒採用を検討する企業向けのオンラインセミナー', '工事の入札説明会', '思春期の個別相談']) assert.equal(reason(t), 'admin_service', t);
   for (const t of ['まめちびクラブ', '親子で作るクリスマスリース', '子育てサロン', '秋の収穫体験', '子ども議会', '【予約制】離乳食講座']) assert.equal(reason(t), 'ok', t);
 });
 

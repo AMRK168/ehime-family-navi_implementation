@@ -1,7 +1,11 @@
 import { CollectError, errorMessage } from './errors.js';
 import { isPathAllowed, parseRobots, type RobotsRule } from './robots.js';
 
-export const FETCH_TIMEOUT_MS = 15_000;
+/**
+ * 1回の取得(応答の開始から本文の受信まで)の上限。収集はシドニーの Lambda から日本のサイトを取りに行くため、
+ * 15秒では宇和島市のカレンダー(約120KB。日本からでも7秒台)の受信が間に合わなかった(2026-12-03)。
+ */
+export const FETCH_TIMEOUT_MS = 30_000;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 export const ROBOTS_AGENT_TOKEN = 'EventCollector';
 
@@ -54,7 +58,13 @@ export function createPageFetcher(userAgent: string, fetchImpl: typeof fetch = f
       throw new CollectError('robots', `robots.txt を取得できないため取得しません: ${errorMessage(err)}`);
     }
     let rules: RobotsRule[] = [];
-    if (res.ok) rules = parseRobots(await res.text(), ROBOTS_AGENT_TOKEN);
+    if (res.ok) {
+      try {
+        rules = parseRobots(await res.text(), ROBOTS_AGENT_TOKEN);
+      } catch (err) {
+        throw new CollectError('robots', `robots.txt を受信できないため取得しません: ${errorMessage(err)}`);
+      }
+    }
     else if (res.status >= 500) throw new CollectError('robots', `robots.txt が ${res.status} を返したため取得しません`);
     robotsCache.set(origin, rules);
     return rules;
@@ -80,7 +90,13 @@ export function createPageFetcher(userAgent: string, fetchImpl: typeof fetch = f
     }
     if (!res.ok) throw new CollectError('fetch', `HTTP ${res.status} が返りました`);
     if (Number(res.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) throw new CollectError('fetch', 'ページが大きすぎます');
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    // 本文の受信中にも時間切れになる(応答の開始は早くても送信が遅いサイトがある)。取得の失敗として扱う。
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch (err) {
+      throw new CollectError('fetch', `本文の受信に失敗しました: ${errorMessage(err)}`);
+    }
     if (bytes.length > MAX_BODY_BYTES) throw new CollectError('fetch', 'ページが大きすぎます');
 
     const contentType = res.headers.get('content-type') ?? '';

@@ -41,8 +41,8 @@ export function resolveRegion(app: App): string {
 }
 /** HTTP API のステージ名。backend の STAGE_PREFIX と同じ値を渡す。 */
 export const STAGE_NAME = 'prod';
-/** requirements.md D7 の既定。実在するモデルIDかは未確認(backend/README の未検証事項)。 */
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+/** requirements.md D7 の既定(backend の DEFAULT_GEMINI_MODEL と同じ)。gemini-3.5-flash は応答が遅くタイムアウトしたため変更した。 */
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GEMINI_DAILY_BUDGET = 18;
 const DEFAULT_GEMINI_MIN_INTERVAL_MS = 3000;
 const DEFAULT_GEOCODE_MAX_PER_RUN = 100;

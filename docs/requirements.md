@@ -34,7 +34,7 @@
 | D4 | 連絡先電話番号 | **必須**(screen_spec 1章/5章の「任意」は誤記。S-09・backend・contract に統一) | — |
 | D5 | AI推薦の方式 | サーバー側ルールベース(開催日の近さ・カテゴリ一致・情報完全度・ユーザー掲載優遇)。個人情報は使わず、任意の匿名属性(興味カテゴリ)のみ加点に使う。LLMは推薦には使わない | 精度が足りなければ実験中に改善 |
 | D6 | デザイン | `docs/specs/design/app_theme_reference.dart` を `app/lib/app/theme.dart` に移植。紫×コーラル、標準 NavigationBar(高さ90) | design_spec 6.5 |
-| D7 | 収集AI | Gemini(AWS外)。モデルIDは環境変数 `GEMINI_MODEL`(既定 `gemini-3.5-flash`)。Bedrock・VPC・NAT は使わない | backend_spec 8.5.6 |
+| D7 | 収集AI | Gemini(AWS外)。モデルIDは環境変数 `GEMINI_MODEL`(既定 `gemini-3.5-flash-lite`。2026-12 に `gemini-3.5-flash` から変更。development-log 3.11)。Bedrock・VPC・NAT は使わない | backend_spec 8.5.6 |
 | D8 | 画像配信 | S3 + CloudFront(OAC)。`imageUrl = ASSET_BASE_URL + "/" + imageKey` | — |
 | D9 | API Gateway | HTTP API + JWT Authorizer(Cognito)。`/auth/*` と `/admin/*` は Authorizer なし。ブラウザ版のため CORS を許可(オリジン `*`、Authorization / Content-Type / X-Lister-Code) | — |
 | D10 | 対象プラットフォーム | **ブラウザ専用(Flutter Web)**。Android / iOS 向けの設定・コードは持たない(スマホアプリ版は作らない)。PC幅では中央の縦長カラム(最大600px)に収める | 2026-11-09 にプロジェクトオーナーが決定(スマホアプリ版は作らない) |

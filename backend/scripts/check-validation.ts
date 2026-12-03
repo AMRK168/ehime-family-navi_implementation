@@ -17,7 +17,8 @@ import { pickMatchingCoordinate } from '../src/collector/geocode.js';
 import { htmlToText, MAX_TEXT_CHARS } from '../src/collector/htmlToText.js';
 import { isPathAllowed, parseRobots } from '../src/collector/robots.js';
 import type { CollectServices } from '../src/collector/services.js';
-import { validateAll, validateExtracted } from '../src/collector/validate.js';
+import { dedupeKey, validateAll, validateExtracted } from '../src/collector/validate.js';
+import { createPageFetcher } from '../src/collector/fetchPage.js';
 import { runApproveGeocodeChecks } from './approveGeocodeChecks.js';
 import { sanitizePayload } from '../src/core/sanitize.js';
 import type { SourceSite } from '../src/core/types.js';
@@ -108,6 +109,21 @@ await check('同一回答内の title+startDate 重複(全角半角・大小文�
   assert.equal(accepted.length, 3);
   assert.equal(rejected.length, 1);
 });
+await check('重複判定: 括弧・引用符・丸括弧の補足・告知の語尾(「の開催について」など)の違いは同じイベントとみなす', () => {
+  const same = (a: string, b: string) => assert.equal(dedupeKey(a, '2026-12-05'), dedupeKey(b, '2026-12-05'), `${a} / ${b}`);
+  // 実例(2026-12-03): モデルを変えたら同じ催しの名前の付け方が変わった。
+  same('『 ＪＡえひめ未来 農業まつり２０２６ 』 の開催について', 'JAえひめ未来 農業まつり2026');
+  same('広瀬歴史記念館特別企画展の開催について', '広瀬歴史記念館特別企画展');
+  same("UWAJIMA SIDE CREATOR’S EXHIBITION", "UWAJIMA SIDE CREATOR'S EXHIBITION");
+  same('親子工作教室のお知らせ', '「親子工作教室」');
+  same('蔡翰平（さい かんぺい）ピアノリサイタル', '蔡翰平ピアノリサイタル');
+  same('技能ひろば（宇和島産業技術専門校）', '技能ひろば');
+  // 別の催し・別の日は別のまま。語尾だけの名前は空にしない。
+  assert.notEqual(dedupeKey('宇和島アートデザインウィーク SIDE B', '2026-12-05'), dedupeKey('宇和島アートデザインウィーク EXTRA', '2026-12-05'));
+  assert.notEqual(dedupeKey('せとうちみなとマルシェ', '2026-12-13'), dedupeKey('せとうちみなとマルシェ', '2026-12-27'));
+  assert.equal(dedupeKey('について', '2026-12-05'), 'について|2026-12-05');
+  assert.equal(dedupeKey('(仮称)', '2026-12-05'), '(仮称)|2026-12-05');
+});
 
 // ---------- 本文化・フィード・robots・位置情報 ----------
 await check('htmlToText: script/style/nav/header/footer/aside/form を除去し空白を圧縮', () => {
@@ -165,6 +181,14 @@ await check('robots.txt: Disallow/Allow/ワイルドカード/$、専用グル�
   assert.equal(isPathAllowed(own, '/events/secret/1'), false);
   assert.equal(isPathAllowed(own, '/private/a'), true);
   assert.equal(isPathAllowed(parseRobots('User-agent: *\nDisallow: /\n', 'EventCollector'), '/x'), false);
+});
+await check('ページ取得: 本文の受信中の時間切れは「取得の失敗」(fetch)として返す', async () => {
+  // 実例(2026-12-03): 宇和島市で本文の受信中に時間切れになり、段階が「保存の失敗」(save)と誤って記録された。
+  const slowBody = (async (input: string | URL | Request) => {
+    if (String(input).endsWith('/robots.txt')) return new Response('', { status: 404 });
+    return { ok: true, status: 200, url: String(input), headers: new Headers(), arrayBuffer: () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError')) } as unknown as Response;
+  }) as typeof fetch;
+  await assert.rejects(createPageFetcher('ua', slowBody)('https://example.com/calendar/'), (e: unknown) => e instanceof CollectError && e.stage === 'fetch');
 });
 await check('国土地理院の結果: 住所として場所の文字列に一致し、市町村より細かく、愛媛県内のものだけ採用', () => {
   const f = (title: string, lng: number, lat: number) => ({ properties: { title }, geometry: { coordinates: [lng, lat] } });
