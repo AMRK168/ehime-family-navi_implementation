@@ -16,6 +16,8 @@
 4. `specs/coding_guidelines_v2.md` / `specs/design_spec_v2.md`
 5. `specs/analysis_as_is.md`(現状記録。要件ではない)
 
+事業者アカウント・料金・開催日程・掲載期間の変更(2026-12-03〜、打ち合わせ中)は `specs/business_listing_spec_v2.md` にまとめている。各仕様書に反映するまでは、その文書の決定事項が 2〜4 より優先する。
+
 ## 2. 目的とスコープ
 
 実証実験(約6ヶ月)向けの「検証装置」を作る。検証する問いは `measurement_spec_v2.md` の Q1〜Q5。
