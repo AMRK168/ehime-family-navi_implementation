@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="console-token" content="__CONSOLE_TOKEN__">
+  <meta name="referrer" content="no-referrer">
+  <title>運営の管理画面 | えひめファミリーナビ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-name">えひめファミリーナビ</div>
+        <div class="brand-sub">運営の管理画面</div>
+      </div>
+      <nav class="nav" aria-label="メニュー">
+        <a href="#/submissions" data-route="submissions"><span>申請</span><span class="badge" data-badge="submissions" hidden></span></a>
+        <a href="#/threads" data-route="threads"><span>やりとり</span><span class="badge badge-alert" data-badge="threads" hidden></span></a>
+        <a href="#/requests" data-route="requests"><span>変更の申請</span><span class="badge" data-badge="requests" hidden></span></a>
+        <a href="#/businesses" data-route="businesses"><span>事業者</span></a>
+        <a href="#/collection" data-route="collection"><span>収集</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <button type="button" id="reload" class="btn btn-ghost">最新の情報に更新</button>
+        <p>このPCの中だけで動いています。画面を閉じるときは、サーバーのウィンドウで Ctrl+C を押してください。</p>
+      </div>
+    </aside>
+    <main class="main">
+      <div id="flash" class="flash" aria-live="polite"></div>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+  <dialog id="dialog" class="dialog"></dialog>
+</body>
+</html>

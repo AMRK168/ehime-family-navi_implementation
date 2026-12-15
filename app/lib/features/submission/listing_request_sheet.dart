@@ -1,29 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/router.dart';
 import '../../core/api/api_error.dart';
 import '../../models/event.dart';
 import '../../models/listing_request.dart';
 import '../../repositories/repository_providers.dart';
 import 'listings_providers.dart';
 import 'widgets/change_request_fields.dart';
-import 'widgets/request_history.dart';
 
-/// 運営への連絡シート(「変更の申請」か「相談」)。下に、このイベントについて送った連絡の履歴を出す。
-/// 返事は運営から電話で行う(アプリの外)。
+/// 運営への連絡シート(「変更の申請」か「相談」)。
+/// 送ったらシートを閉じ、このイベントの運営とのやりとり(スレッド画面)に進む。
+/// 送った連絡と運営からの返事は、スレッドに並ぶ。
 class ListingRequestSheet extends ConsumerStatefulWidget {
   const ListingRequestSheet({super.key, required this.event});
 
   final Event event;
 
-  static Future<void> show(BuildContext context, Event event) {
-    return showModalBottomSheet<void>(
+  /// 送ったときの案内。
+  static const String sentMessage = '運営に送りました。運営からの返事は『運営とのやりとり』に届きます';
+
+  /// シートを開く。送ったら(応答に `threadId` があれば)スレッド画面を開く。
+  static Future<void> show(BuildContext context, Event event) async {
+    final sent = await showModalBottomSheet<ListingRequest>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (_) => ListingRequestSheet(event: event),
     );
+    if (sent == null || !context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text(sentMessage)));
+    final threadId = sent.threadId;
+    if (threadId == null) return;
+    await AppRouter.openThread(context, threadId: threadId, title: event.title);
   }
 
   @override
@@ -72,18 +84,14 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
     final repository = ref.read(businessRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    final eventId = widget.event.eventId;
     setState(() {
       _sending = true;
       _error = null;
     });
     try {
-      await repository.createRequest(eventId, draft);
-      container.invalidate(listingRequestsProvider(eventId));
-      messenger.showSnackBar(
-        const SnackBar(content: Text('運営に送りました。返事は運営から電話でご連絡します')),
-      );
-      if (mounted) navigator.pop();
+      final sent = await repository.createRequest(widget.event.eventId, draft);
+      // 案内とスレッド画面への移動は、閉じたあと [ListingRequestSheet.show] が行う。
+      if (mounted) navigator.pop(sent);
     } on ApiException catch (e) {
       if (isNotBusiness(e)) {
         if (mounted) navigator.pop();
@@ -182,8 +190,6 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
                     )
                   : const Text('送る'),
             ),
-            const SizedBox(height: 24),
-            RequestHistory(eventId: widget.event.eventId),
           ],
         ),
       ),

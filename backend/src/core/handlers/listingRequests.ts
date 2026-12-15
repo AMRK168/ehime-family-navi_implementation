@@ -5,6 +5,7 @@ import { ok, type ApiResponse } from '../http.js';
 import { newId } from '../ids.js';
 import { notifyOperator } from '../operatorMail.js';
 import { PRICE_LABELS } from '../price.js';
+import { postMessage, submissionOfEvent } from '../threads.js';
 import type { ListingChanges, ListingRequest } from '../types.js';
 import { asObject, optString, reqOneOf, reqString } from '../validation.js';
 
@@ -49,6 +50,15 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
     createdAt: new Date().toISOString(),
   };
   await c.deps.tables.listingRequests.put(request);
+  // スレッドにも並べる(operator_console_spec_v2.md 1.3)。
+  const thread = await submissionOfEvent(c.deps.tables, event);
+  if (thread) {
+    const summary = request.changes ? ['変更の申請:', ...changesText(request.changes)].join('\n') : '相談';
+    await postMessage(c.deps.tables, thread, {
+      from: 'applicant', kind: 'request', requestId: request.requestId, createdByUserId: c.userId,
+      body: request.message ? `${summary}\n${request.message}` : summary,
+    }, request.createdAt);
+  }
   await notifyOperator(c, 'requests', `${type === 'change' ? '変更の申請' : '相談'}: ${event.title}`, [
     `掲載者から${type === 'change' ? '変更の申請' : '相談'}が届きました。`,
     '',
@@ -59,9 +69,9 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
     ...(request.changes ? ['', '変更の内容:', ...changesText(request.changes)] : []),
     ...(request.message ? ['', 'メッセージ:', request.message] : []),
     '',
-    '反映は POST /admin/requests/{id}/approve、見送りは /reject で行ってください。',
+    '管理画面の「変更の申請」または「やりとり」で、反映・見送り・返信をしてください。',
   ].join('\n'));
-  return ok(view(request), 201);
+  return ok({ ...view(request), threadId: thread?.submissionId ?? null }, 201);
 }
 
 /** 自分の事業者が送った連絡(新しい順)。eventId で絞り込める。 */

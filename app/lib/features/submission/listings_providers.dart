@@ -5,7 +5,6 @@ import '../../core/api/api_error.dart';
 import '../../core/session/business_providers.dart';
 import '../../core/session/session_providers.dart';
 import '../../models/event.dart';
-import '../../models/listing_request.dart';
 import '../../repositories/repository_providers.dart';
 
 /// 自分の事業者の掲載イベント(S-11)。ゲストが変わると取り直す。
@@ -14,15 +13,6 @@ final myListingsProvider = FutureProvider<List<Event>>((ref) async {
   ref.watch(currentUserIdProvider);
   return ref.watch(businessRepositoryProvider).myListings();
 });
-
-/// そのイベントについて運営へ送った連絡(新しい順)。連絡のシートを閉じたら破棄する。
-final listingRequestsProvider = FutureProvider.autoDispose
-    .family<List<ListingRequest>, String>((ref, eventId) async {
-      ref.watch(currentUserIdProvider);
-      return ref
-          .watch(businessRepositoryProvider)
-          .listRequests(eventId: eventId);
-    });
 
 /// 事業者の権限が無いときの案内。
 const String kNotBusinessMessage = '事業者の権限がありません';

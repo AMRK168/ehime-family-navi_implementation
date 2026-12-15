@@ -7,6 +7,7 @@ import '../../core/analytics/analytics_service.dart';
 import '../../models/event.dart';
 import '../common/widgets/tab_shown_listener.dart';
 import 'submission_providers.dart';
+import 'widgets/submission_history_section.dart';
 import 'widgets/submit_done_view.dart';
 import 'widgets/submit_form.dart';
 
@@ -65,6 +66,7 @@ class _EventSubmitScreenState extends ConsumerState<EventSubmitScreen> {
                   children: [
                     Text('イベント掲載', style: theme.textTheme.headlineSmall),
                     const SizedBox(height: 8),
+                    const SubmissionHistorySection(),
                     Text(
                       'イベント掲載には運営の確認が必要です。申請後、運営からご連絡のうえ掲載します',
                       style: theme.textTheme.bodyMedium,

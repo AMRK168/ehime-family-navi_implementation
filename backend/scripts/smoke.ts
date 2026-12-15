@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { addDays, todayJst } from '../src/core/dates.js';
 import { runBusinessChecks } from './smokeBusiness.js';
+import { runThreadChecks } from './smokeThreads.js';
 
 const BASE = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
 const ADMIN_KEY = process.env.ADMIN_API_KEY ?? '';
@@ -238,6 +239,10 @@ if (ADMIN_KEY) {
   await runBusinessChecks({
     call, check, section, guest, readTable, adm, today: TODAY, run: RUN, u1, u2,
     eventA1: ap1.json.data.eventId, eventA2: ap2.json.data.eventId, businessA: ap1.json.data.businessId, draft, subBase,
+  });
+  await runThreadChecks({
+    call, check, section, guest, adm, run: RUN, u1, u2,
+    threadA1: s1.json.data.submissionId, businessA: ap1.json.data.businessId, draft, subBase,
   });
 
   section('承認時の座標(手動指定 / ジオコーダー無効)');

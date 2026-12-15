@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/main_navigation_providers.dart';
+import '../../app/router.dart';
 import '../../core/api/api_error.dart';
 import '../../models/event.dart';
 import '../../repositories/repository_providers.dart';
+import '../thread/thread_providers.dart';
 import 'listings_providers.dart';
 import 'submission_providers.dart';
 
-/// 掲載管理の1件に対する操作のうち、シートを使わないもの(取り下げ・再申請)。
+/// 掲載管理の1件に対する操作のうち、シートを使わないもの(取り下げ・運営とのやりとり・再申請)。
 
 /// 取り下げ: 確認ダイアログ → `POST /my-listings/{id}/withdraw` → 一覧を取り直す。
 Future<void> confirmWithdraw(
@@ -51,6 +53,33 @@ Future<void> confirmWithdraw(
     }
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
   }
+}
+
+/// 見つからなかったときの案内。
+const String kThreadNotFoundMessage = 'やりとりが見つかりませんでした';
+
+/// 「運営とのやりとり」: このイベントのスレッド(`eventId` が一致するもの)を開く。
+/// 一覧がまだ取れていなければ取り終わるのを待つ。見つからなければ案内を出す。
+Future<void> openEventThread(
+  BuildContext context,
+  WidgetRef ref,
+  Event event,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  await ref.read(threadsProvider.future);
+  if (!context.mounted) return;
+  final thread = ref.read(threadForEventProvider(event.eventId));
+  if (thread == null) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text(kThreadNotFoundMessage)),
+    );
+    return;
+  }
+  await AppRouter.openThread(
+    context,
+    threadId: thread.threadId,
+    title: thread.title,
+  );
 }
 
 /// 再申請: 前回の内容をコピーして「イベント掲載」タブへ移る(フォームが内容を受け取る)。

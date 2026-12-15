@@ -3,12 +3,18 @@ import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/core/session/business_providers.dart';
 import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
+import 'package:ehime_navi_app/features/submission/listing_actions.dart';
+import 'package:ehime_navi_app/features/submission/listing_request_sheet.dart';
 import 'package:ehime_navi_app/features/submission/my_listings_screen.dart';
 import 'package:ehime_navi_app/features/submission/schedule_edit_sheet.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
+import 'package:ehime_navi_app/features/submission/widgets/listing_tile.dart';
+import 'package:ehime_navi_app/features/thread/thread_screen.dart';
+import 'package:ehime_navi_app/features/thread/widgets/message_bubble.dart';
+import 'package:ehime_navi_app/features/thread/widgets/unread_dot.dart';
 import 'package:ehime_navi_app/models/event.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
-import 'package:ehime_navi_app/models/listing_request.dart';
+import 'package:ehime_navi_app/models/thread.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,11 +50,29 @@ Event _event(
   expired: expired,
 );
 
-Future<TestHarness> _open(WidgetTester tester, FakeBusinessRepository repo) async {
+ThreadSummary _thread(String id, String eventId, {DateTime? lastOperator}) =>
+    ThreadSummary(
+      threadId: id,
+      title: '朝市まつり',
+      submissionStatus: ThreadSubmissionStatus.published,
+      eventId: eventId,
+      createdAt: DateTime.utc(2026, 12, 1),
+      lastMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
+      lastOperatorMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
+    );
+
+Future<TestHarness> _open(
+  WidgetTester tester,
+  FakeBusinessRepository repo, {
+  FakeThreadRepository? threads,
+}) async {
   useTallScreen(tester);
   final h = await TestHarness.create(
     overrides: [
       businessRepositoryProvider.overrideWithValue(repo),
+      threadRepositoryProvider.overrideWithValue(
+        threads ?? FakeThreadRepository(),
+      ),
       currentUserIdProvider.overrideWithValue('u1'),
     ],
   );
@@ -89,6 +113,7 @@ void main() {
     final h = await TestHarness.create(
       overrides: [
         businessRepositoryProvider.overrideWithValue(repo),
+        threadRepositoryProvider.overrideWithValue(FakeThreadRepository()),
         currentUserIdProvider.overrideWithValue('u1'),
       ],
     );
@@ -159,26 +184,26 @@ void main() {
     expect(find.byType(ScheduleEditSheet), findsOneWidget, reason: '失敗したら閉じない');
   });
 
-  testWidgets('運営への連絡: 入力した項目だけ送る。空なら送らない。履歴を表示', (tester) async {
+  testWidgets('運営への連絡: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [_event('e1', '朝市まつり')]
-      ..requests = [
-        ListingRequest(
-          requestId: 'req_0',
-          eventId: 'e1',
-          type: ListingRequestType.consult,
-          status: 'answered',
-          message: '駐車場について',
-          createdAt: DateTime(2026, 12, 1),
-          operatorNote: 'お電話でお伝えしました',
-        ),
-      ];
-    await _open(tester, repo);
+      ..requestThreadId = 'sub_e1';
+    final threads = FakeThreadRepository(threads: [_thread('sub_e1', 'e1')]);
+    threads.messagesByThread['sub_e1'] = [
+      ThreadMessage(
+        messageId: 'm1',
+        from: ThreadMessageFrom.applicant,
+        kind: ThreadMessageKind.request,
+        body: '変更の申請:\nイベント名: 朝市まつり2027',
+        createdAt: DateTime.utc(2026, 12, 10),
+        mine: true,
+      ),
+    ];
+    await _open(tester, repo, threads: threads);
 
     await tester.tap(find.text('運営への連絡'));
     await tester.pumpAndSettle();
-    expect(find.text('回答済み'), findsOneWidget);
-    expect(find.text('運営から: お電話でお伝えしました'), findsOneWidget);
+    expect(find.text('送った連絡'), findsNothing, reason: '履歴はスレッドに移した');
 
     await tester.tap(find.text('送る'));
     await tester.pumpAndSettle();
@@ -199,7 +224,73 @@ void main() {
       'type': 'change',
       'changes': {'title': '朝市まつり2027', 'priceBand': 'upTo3000'},
     });
-    expect(find.text('運営に送りました。返事は運営から電話でご連絡します'), findsOneWidget);
+    expect(find.text(ListingRequestSheet.sentMessage), findsOneWidget);
+    expect(find.byType(ListingRequestSheet), findsNothing, reason: 'シートは閉じる');
+    final screen = tester.widget<ThreadScreen>(find.byType(ThreadScreen));
+    expect(screen.threadId, 'sub_e1');
+    expect(find.text(MessageBubble.requestLabel), findsOneWidget);
+  });
+
+  testWidgets('運営への連絡: 応答に threadId が無ければ案内だけ出す', (tester) async {
+    final repo = FakeBusinessRepository(isBusiness: true)
+      ..listings = [_event('e1', '朝市まつり')];
+    await _open(tester, repo);
+
+    await tester.tap(find.text('運営への連絡'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('相談'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, '相談の内容'), '駐車場について');
+    await tester.tap(find.text('送る'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(ListingRequestSheet.sentMessage), findsOneWidget);
+    expect(find.byType(ThreadScreen), findsNothing);
+  });
+
+  testWidgets('運営とのやりとり: 未読の印を出し、押すとそのイベントのスレッドを開く', (tester) async {
+    final repo = FakeBusinessRepository(isBusiness: true)
+      ..listings = [_event('e1', '朝市まつり'), _event('e2', '親子工作')];
+    final threads = FakeThreadRepository(
+      threads: [
+        _thread('sub_e1', 'e1', lastOperator: DateTime.utc(2026, 12, 12)),
+        _thread('sub_e2', 'e2'),
+      ],
+    );
+    threads.messagesByThread['sub_e1'] = [
+      ThreadMessage(
+        messageId: 'm1',
+        from: ThreadMessageFrom.operator,
+        kind: ThreadMessageKind.text,
+        body: '駐車場は使えます',
+        createdAt: DateTime.utc(2026, 12, 12),
+      ),
+    ];
+    await _open(tester, repo, threads: threads);
+
+    expect(find.text(ListingTile.threadLabel), findsNWidgets(2));
+    expect(find.byType(UnreadDot), findsOneWidget, reason: 'e1 だけ未読');
+
+    await tester.tap(find.text(ListingTile.threadLabel).first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId, 'sub_e1');
+    expect(find.text('駐車場は使えます'), findsOneWidget);
+
+    // 開いたので既読になり、戻ると印が消える。
+    await tester.tap(find.byType(BackButton)); // 日本語では pageBack が使えない(Back のツールチップを探すため)
+    await tester.pumpAndSettle();
+    expect(find.byType(UnreadDot), findsNothing);
+  });
+
+  testWidgets('運営とのやりとり: スレッドが見つからなければ案内を出す', (tester) async {
+    final repo = FakeBusinessRepository(isBusiness: true)
+      ..listings = [_event('e1', '朝市まつり')];
+    await _open(tester, repo);
+
+    await tester.tap(find.text(ListingTile.threadLabel));
+    await tester.pumpAndSettle();
+    expect(find.text(kThreadNotFoundMessage), findsOneWidget);
+    expect(find.byType(ThreadScreen), findsNothing);
   });
 
   testWidgets('運営への連絡: 相談は本文が必須', (tester) async {

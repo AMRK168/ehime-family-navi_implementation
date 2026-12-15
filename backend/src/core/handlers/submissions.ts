@@ -4,6 +4,7 @@ import { parseDraft } from '../eventFields.js';
 import { badRequest, ok, type ApiResponse } from '../http.js';
 import { newId } from '../ids.js';
 import { notifyOperator } from '../operatorMail.js';
+import { postMessage } from '../threads.js';
 import { PRICE_LABELS } from '../price.js';
 import { closedLabel, hoursLabel } from '../schedule.js';
 import type { Submission } from '../types.js';
@@ -68,6 +69,7 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
     if (owner && prevEvent?.ownerBusinessId === owner.businessId) submission.previousEventId = previous;
   }
   await c.deps.tables.submissions.put(submission);
+  await postMessage(c.deps.tables, submission, { from: 'system', kind: 'status', body: '申請を受け付けました。運営が内容を確認します' }, submission.createdAt);
 
   // メール送信に失敗しても申請の保存は成功扱い(取りこぼし防止)。連絡先をログに出さない。
   const mail = mailSummary(submission);

@@ -8,6 +8,7 @@ import 'event_repository.dart';
 import 'log_repository.dart';
 import 'reservation_repository.dart';
 import 'submission_repository.dart';
+import 'thread_repository.dart';
 import 'visit_repository.dart';
 
 /// 全 repository の Provider をここに集約する。画面はここから取得する。
@@ -34,6 +35,10 @@ final submissionRepositoryProvider = Provider<SubmissionRepository>(
 
 final businessRepositoryProvider = Provider<BusinessRepository>(
   (ref) => BusinessRepository(ref.watch(apiDioProvider)),
+);
+
+final threadRepositoryProvider = Provider<ThreadRepository>(
+  (ref) => ThreadRepository(ref.watch(apiDioProvider)),
 );
 
 final attributeRepositoryProvider = Provider<AttributeRepository>(

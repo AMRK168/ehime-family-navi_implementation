@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// SharedPreferences のラッパ。端末内だけに置く設定・キューを扱う。
@@ -14,6 +16,7 @@ class LocalPrefs {
   static const _logQueueKey = 'log_queue';
   static const _userAttributeKey = 'user_attribute';
   static const _crashLogKey = 'crash_log';
+  static const _threadLastSeenKey = 'thread_last_seen';
 
   /// `light` / `dark`。未設定なら null。
   String? get themeMode => _prefs.getString(_themeModeKey);
@@ -41,6 +44,26 @@ class LocalPrefs {
   Future<void> setCrashLog(List<String> entries) =>
       _prefs.setStringList(_crashLogKey, entries);
 
-  /// データリセット用。全キーを消す。
+  /// 運営とのやりとりの、スレッドごとの「最後に見た日時」(threadId → ISO 8601)。
+  /// 未読の判定だけに使う(サーバーは既読を持たない)。メッセージの本文は保存しない。
+  Map<String, String> get threadLastSeen {
+    final raw = _prefs.getString(_threadLastSeenKey);
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      return {
+        for (final e in decoded.entries)
+          if (e.value is String) '${e.key}': e.value as String,
+      };
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  Future<void> setThreadLastSeen(Map<String, String> lastSeen) =>
+      _prefs.setString(_threadLastSeenKey, jsonEncode(lastSeen));
+
+  /// データリセット用。全キーを消す(スレッドの「最後に見た日時」も含む)。
   Future<void> clearAll() => _prefs.clear();
 }

@@ -1,7 +1,7 @@
 import type { KeySchema, Table } from '../ports/table.js';
 import type {
   Business, BusinessLink, CollectionRun, EventRecord, Guest, ListingRequest, LogItem, Reservation,
-  SourceSite, Submission, UserAttributes, Visit,
+  SourceSite, Submission, ThreadMessage, UserAttributes, Visit,
 } from './types.js';
 
 /** テーブル名(TABLE_PREFIX + キー名)と主キー定義。ローカルもDynamoDBもここを参照する。 */
@@ -14,6 +14,7 @@ export const TABLE_DEFS = {
   businesses: { pk: 'businessId' },
   businessLinks: { pk: 'code' },
   listingRequests: { pk: 'requestId' },
+  threadMessages: { pk: 'threadId', sk: 'messageId' },
   attributes: { pk: 'userId' },
   logs: { pk: 'logId' },
   sourceSites: { pk: 'siteId' },
@@ -29,6 +30,7 @@ export interface Tables {
   businesses: Table<Business>;
   businessLinks: Table<BusinessLink>;
   listingRequests: Table<ListingRequest>;
+  threadMessages: Table<ThreadMessage>;
   attributes: Table<UserAttributes>;
   logs: Table<LogItem>;
   sourceSites: Table<SourceSite>;
@@ -48,6 +50,7 @@ export function buildTables(make: <T extends object>(name: TableName, keys: KeyS
     businesses: make('businesses', TABLE_DEFS.businesses),
     businessLinks: make('businessLinks', TABLE_DEFS.businessLinks),
     listingRequests: make('listingRequests', TABLE_DEFS.listingRequests),
+    threadMessages: make('threadMessages', TABLE_DEFS.threadMessages),
     attributes: make('attributes', TABLE_DEFS.attributes),
     logs: make('logs', TABLE_DEFS.logs),
     sourceSites: make('sourceSites', TABLE_DEFS.sourceSites),

@@ -41,6 +41,8 @@ export interface EventRecord {
   ownerBusinessId?: string;
   /** 運営が承認した日時。 */
   approvedAt?: string;
+  /** このイベントを作った申請(= 運営とのやりとりのスレッド ID)。 */
+  submissionId?: string;
   /** 掲載の最終日(JST の YYYY-MM-DD。承認日 + LISTING_MAX_DAYS)。過ぎたら非公開。 */
   expiresAt?: string;
   withdrawnAt?: string;
@@ -120,6 +122,30 @@ export interface Submission {
   approvedAt?: string;
   /** 再申請のとき、元のイベント。 */
   previousEventId?: string;
+  // ---- 運営とのやりとり(operator_console_spec_v2.md 1章)。スレッドの ID は submissionId ----
+  lastMessageAt?: string;
+  /** 運営・システムの最後のメッセージ(事業者側の未読の判定) */
+  lastOperatorMessageAt?: string;
+  /** 申請者・事業者の最後のメッセージ(運営側の未読の判定) */
+  lastApplicantMessageAt?: string;
+  operatorReadAt?: string;
+  rejectReason?: string;
+  rejectedAt?: string;
+}
+
+export type ThreadMessageFrom = 'applicant' | 'operator' | 'system';
+export type ThreadMessageKind = 'text' | 'request' | 'status';
+
+/** スレッドのメッセージ(pk threadId = submissionId、sk messageId = `{createdAt}_{乱数}`)。 */
+export interface ThreadMessage {
+  threadId: string;
+  messageId: string;
+  from: ThreadMessageFrom;
+  kind: ThreadMessageKind;
+  body: string;
+  requestId?: string;
+  createdByUserId?: string;
+  createdAt: string;
 }
 
 /** 事業者アカウント(business_listing_spec_v2.md 4章)。 */

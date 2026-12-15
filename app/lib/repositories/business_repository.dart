@@ -56,6 +56,7 @@ class BusinessRepository {
   });
 
   /// `POST /my-listings/{eventId}/requests`。運営への連絡(変更の申請・相談)。
+  /// 応答の `threadId` はこのイベントの運営とのやりとり(送った連絡もスレッドに並ぶ)。
   Future<ListingRequest> createRequest(
     String eventId,
     ListingRequestDraft draft,
@@ -66,14 +67,4 @@ class BusinessRepository {
     );
     return ListingRequest.fromJson(res.dataMap);
   });
-
-  /// `GET /my-listings/requests`。送った連絡(新しい順)。[eventId] で絞り込める。
-  Future<List<ListingRequest>> listRequests({String? eventId}) =>
-      guardApi(() async {
-        final res = await _dio.get<dynamic>(
-          '/my-listings/requests',
-          queryParameters: {'eventId': ?eventId},
-        );
-        return res.dataList.map(ListingRequest.fromJson).toList();
-      });
 }

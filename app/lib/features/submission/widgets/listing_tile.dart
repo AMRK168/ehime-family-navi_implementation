@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../models/event.dart';
 import '../../common/format/date_format.dart';
 import '../../common/format/schedule_format.dart';
+import '../../thread/widgets/unread_dot.dart';
 import '../listing_status.dart';
 
 /// 掲載管理の1件(状態・タイトル・期間・残り日数・操作ボタン)。
 /// 掲載中なら「日程・お休みを変更」「取り下げ」、終わりが近い・終わった掲載なら「再申請」を出す。
+/// 「運営への連絡」「運営とのやりとり」(未読の印つき)はいつも出す。
 class ListingTile extends StatelessWidget {
   const ListingTile({
     super.key,
@@ -15,6 +17,8 @@ class ListingTile extends StatelessWidget {
     required this.onContact,
     required this.onWithdraw,
     required this.onResubmit,
+    required this.onThread,
+    this.threadUnread = false,
     this.now,
   });
 
@@ -23,6 +27,14 @@ class ListingTile extends StatelessWidget {
   final VoidCallback onContact;
   final VoidCallback onWithdraw;
   final VoidCallback onResubmit;
+
+  /// 「運営とのやりとり」(このイベントのスレッドを開く)。
+  final VoidCallback onThread;
+
+  /// このイベントのスレッドに未読があるか(赤い点を出す)。
+  final bool threadUnread;
+
+  static const String threadLabel = '運営とのやりとり';
 
   /// 「今日」の基準(テスト用)。省略時は現在時刻。
   final DateTime? now;
@@ -100,6 +112,20 @@ class ListingTile extends StatelessWidget {
                   onPressed: onContact,
                   icon: const Icon(Icons.support_agent_outlined, size: 18),
                   label: const Text('運営への連絡'),
+                ),
+                TextButton.icon(
+                  onPressed: onThread,
+                  icon: const Icon(Icons.forum_outlined, size: 18),
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(threadLabel),
+                      if (threadUnread) ...[
+                        const SizedBox(width: 4),
+                        const UnreadDot(),
+                      ],
+                    ],
+                  ),
                 ),
                 if (canResubmit(event, today))
                   TextButton.icon(

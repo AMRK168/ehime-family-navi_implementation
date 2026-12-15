@@ -4,6 +4,7 @@ import { assertDateOrder } from '../eventFields.js';
 import { badRequest, conflict, notFound, ok, type ApiResponse } from '../http.js';
 import { generateLinkCode } from '../ids.js';
 import type { EventRecord, ListingRequest } from '../types.js';
+import { postMessage, submissionOfEvent } from '../threads.js';
 import { isObject, optString, reqOneOf } from '../validation.js';
 
 // 運営用: 事業者・引き継ぎコード・掲載者からの連絡(business_listing_spec_v2.md 4・6章)。X-Admin-Key で保護。
@@ -103,6 +104,14 @@ function applyChanges(e: EventRecord, r: ListingRequest, now: string): EventReco
   return next;
 }
 
+/** 連絡の結果を、そのイベントのスレッドに書く(スレッドが見つからなければ書かない)。 */
+async function postResult(c: Ctx, r: ListingRequest, text: string, note: string | null, at: string): Promise<void> {
+  const e = await c.deps.tables.events.get(r.eventId);
+  const s = e ? await submissionOfEvent(c.deps.tables, e) : null;
+  if (!s) return;
+  await postMessage(c.deps.tables, s, { from: 'system', kind: 'status', body: note ? `${text}\n${note}` : text, requestId: r.requestId }, at);
+}
+
 /** 承認: 変更の申請なら内容をイベントに反映して applied、相談なら answered。 */
 export async function approveRequest(c: Ctx): Promise<ApiResponse> {
   const r = await openRequest(c);
@@ -112,15 +121,20 @@ export async function approveRequest(c: Ctx): Promise<ApiResponse> {
     if (!e) throw notFound('イベントが見つかりませんでした');
     await c.deps.tables.events.put(applyChanges(e, r, now));
   }
-  const next: ListingRequest = { ...r, status: r.type === 'change' ? 'applied' : 'answered', resolvedAt: now, operatorNote: noteOf(c) };
+  const note = noteOf(c);
+  const next: ListingRequest = { ...r, status: r.type === 'change' ? 'applied' : 'answered', resolvedAt: now, operatorNote: note };
   await c.deps.tables.listingRequests.put(next);
+  await postResult(c, r, r.type === 'change' ? '変更を反映しました' : '回答しました', note, now);
   return ok(next);
 }
 
 /** 見送り。 */
 export async function rejectRequest(c: Ctx): Promise<ApiResponse> {
   const r = await openRequest(c);
-  const next: ListingRequest = { ...r, status: 'rejected', resolvedAt: new Date().toISOString(), operatorNote: noteOf(c) };
+  const now = new Date().toISOString();
+  const note = noteOf(c);
+  const next: ListingRequest = { ...r, status: 'rejected', resolvedAt: now, operatorNote: note };
   await c.deps.tables.listingRequests.put(next);
+  await postResult(c, r, r.type === 'change' ? '変更を見送りました' : '相談への対応を終えました', note, now);
   return ok(next);
 }

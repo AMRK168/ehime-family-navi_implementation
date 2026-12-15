@@ -4,6 +4,7 @@ import { parseSchedulePatch } from '../eventFields.js';
 import { toEventView } from '../eventView.js';
 import { conflict, ok, type ApiResponse } from '../http.js';
 import { notifyOperator } from '../operatorMail.js';
+import { postMessage, submissionOfEvent } from '../threads.js';
 import { asObject } from '../validation.js';
 
 // 掲載管理(business_listing_spec_v2.md 4・5章)。権限はゲスト ID で判定し、自分の事業者のイベントだけを扱う。
@@ -44,6 +45,8 @@ export async function withdraw(c: AuthedCtx): Promise<ApiResponse> {
   const now = new Date().toISOString();
   const next = { ...event, submissionStatus: 'withdrawn' as const, withdrawnAt: now, updatedAt: now };
   await c.deps.tables.events.put(next);
+  const thread = await submissionOfEvent(c.deps.tables, event);
+  if (thread) await postMessage(c.deps.tables, thread, { from: 'applicant', kind: 'status', body: '掲載を取り下げました', createdByUserId: c.userId }, now);
   await notifyOperator(c, 'withdraw', `掲載の取り下げ: ${event.title}`, [
     '掲載者が掲載を取り下げました(すでに非公開です)。',
     '',

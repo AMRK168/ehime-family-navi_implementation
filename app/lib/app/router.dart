@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../features/event_detail/event_detail_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/startup/startup_screen.dart';
+import '../features/thread/thread_screen.dart';
 import '../models/event.dart';
 import 'main_navigation.dart';
 
@@ -42,6 +43,15 @@ abstract final class AppRouter {
       context,
       EventDetailScreen(eventId: eventId, via: via, initialEvent: initialEvent),
     );
+  }
+
+  /// 運営とのやりとり(スレッド)。[title] は一覧にまだ無いときの見出し。
+  static Future<void> openThread(
+    BuildContext context, {
+    required String threadId,
+    required String title,
+  }) {
+    return push<void>(context, ThreadScreen(threadId: threadId, title: title));
   }
 
   /// S-14 設定。

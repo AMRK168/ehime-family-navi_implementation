@@ -17,6 +17,7 @@ export const TABLE_DEFS = {
   businesses: { pk: 'businessId' },
   businessLinks: { pk: 'code' },
   listingRequests: { pk: 'requestId' },
+  threadMessages: { pk: 'threadId', sk: 'messageId' },
   attributes: { pk: 'userId' },
   logs: { pk: 'logId' },
   sourceSites: { pk: 'siteId' },

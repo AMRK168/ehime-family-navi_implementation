@@ -48,7 +48,12 @@ flutter build web --dart-define=API_BASE_URL=https://xxxx.execute-api.ap-northea
 | `visitRepositoryProvider` | `Provider<VisitRepository>` | 同上 | |
 | `submissionRepositoryProvider` | `Provider<SubmissionRepository>` | 同上 | |
 | `businessRepositoryProvider` | `Provider<BusinessRepository>` | 同上 | |
+| `threadRepositoryProvider` | `Provider<ThreadRepository>` | 同上 | 運営とのやりとり |
 | `attributeRepositoryProvider` | `Provider<AttributeRepository>` | 同上 | |
+| `threadsProvider` | `FutureProvider<List<ThreadSummary>>` | `features/thread/thread_providers.dart` | 運営とのやりとりの一覧(`GET /me/threads`)。ゲストが変わると取り直す。失敗は空。取り直しは `ThreadsRefresher`(アプリを開いた・「イベント掲載」「掲載管理」タブに切替・ほかのアプリから戻った)とスレッド画面 |
+| `threadLastSeenProvider` | `NotifierProvider<ThreadLastSeenNotifier, Map<String, DateTime>>` | 同上 | スレッドごとの「最後に見た日時」(端末内)。`notifier.markSeen(threadId, at)` |
+| `unreadThreadIdsProvider` / `hasUnreadSubmitTabProvider` / `hasUnreadListingsTabProvider` | `Provider` | 同上 | 未読のスレッド・タブの赤い点。判定は `isThreadUnread` |
+| `threadForEventProvider(eventId)` | `Provider.family<ThreadSummary?, String>` | 同上 | そのイベントのスレッド |
 | `logRepositoryProvider` | `Provider<LogRepository>` | 同上 | 通常は使わない(`analyticsProvider` が使う) |
 
 内部用(画面から使わない): `apiDioProvider`(`core/api/api_client.dart`)、`plainDioProvider`(`core/api/plain_dio.dart`。認証なしDio。トークン更新とS3 PUT専用)、`sessionServiceProvider`、`secureStoreProvider`。
@@ -99,7 +104,7 @@ API 用の日付変換は `core/util/date_codec.dart`(`parseDateTime`、`toApiDa
 
 ### 4.5 `AppRouter`(`app/router.dart`)
 
-`push(context, page)`、`openEventDetail(context, eventId:, via:, initialEvent:)`、`openSettings(context)`、`replaceWithMain`、`restartApp(context)`(データリセット後に S-00 へ戻す)。新しい遷移ヘルパはここへ追加する。
+`push(context, page)`、`openEventDetail(context, eventId:, via:, initialEvent:)`、`openThread(context, threadId:, title:)`(運営とのやりとり)、`openSettings(context)`、`replaceWithMain`、`restartApp(context)`(データリセット後に S-00 へ戻す)。新しい遷移ヘルパはここへ追加する。
 
 ### 4.6 エラー処理
 
@@ -142,8 +147,12 @@ repository は失敗を必ず `ApiException(code, message, status)` で投げる
 - `Future<List<Event>> myListings()` (事業者でなければ `FORBIDDEN` → `isBusinessProvider` を invalidate してタブを隠す)
 - `Future<Event> updateSchedule(String eventId, SchedulePatch patch)` (期間を縮める・時間・お休みだけ。延ばす/移すは `VALIDATION_ERROR`)
 - `Future<Event> withdraw(String eventId)`
-- `Future<ListingRequest> createRequest(String eventId, ListingRequestDraft draft)` (変更の申請・相談)
-- `Future<List<ListingRequest>> listRequests({String? eventId})`
+- `Future<ListingRequest> createRequest(String eventId, ListingRequestDraft draft)` (変更の申請・相談。応答の `threadId` でスレッド画面へ進む。送った連絡の履歴はスレッドに並ぶ)
+
+**ThreadRepository**(運営とのやりとり。operator_console_spec_v2.md 1.6。見られないスレッドは `NOT_FOUND`)
+- `Future<List<ThreadSummary>> list()` (`GET /me/threads`。新しい順。本文なし)
+- `Future<List<ThreadMessage>> messages(String threadId)` (古い順)
+- `Future<ThreadMessage> send(String threadId, String body)` (1〜1000字。1日30件を超えると `RATE_LIMITED`)
 
 開催日の判定は `core/util/open_days.dart`(`isOpenOn` / `nextOpenDay` / `isClosedToday`。backend の `schedule.ts` と同じ規則)。
 時間・お休みの表示文は `features/common/format/schedule_format.dart`(`hoursText` / `closedText`)。料金帯は `models/price_band.dart`。
@@ -219,12 +228,13 @@ lib/
     session/  session_service.dart  session_providers.dart
     analytics/ analytics_service.dart  analytics_events.dart  impression_tracker.dart
     util/     date_codec.dart  open_days.dart
-  models/     event  event_schedule  price_band  reservation  visit  event_submission  listing_request  user_attribute  paged  auth_tokens  log_entry
+  models/     event  event_schedule  price_band  reservation  visit  event_submission  listing_request  thread  user_attribute  paged  auth_tokens  log_entry
   repositories/ (§5) + repository_providers.dart
   features/
     startup/  startup_screen.dart  startup_providers.dart
     common/   widgets/(event_card, async_value_view, error_view, date_badge, ai_collected_badge)  format/date_format.dart
     home/ schedule/ locked/ submission/ event_detail/ settings/   ← スタブ(§7)
+    thread/   thread_screen.dart  thread_providers.dart  thread_messages_notifier.dart  threads_refresher.dart  widgets/   運営とのやりとり
 ```
 
 ## 9. 認証の動き(参考)

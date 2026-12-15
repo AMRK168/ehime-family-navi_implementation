@@ -64,7 +64,7 @@ class ListingRequestDraft {
   }
 }
 
-/// 送った連絡(`GET /my-listings/requests` の1件)。
+/// 送った連絡(`POST /my-listings/{eventId}/requests` の応答)。
 class ListingRequest {
   const ListingRequest({
     required this.requestId,
@@ -76,6 +76,7 @@ class ListingRequest {
     this.createdAt,
     this.resolvedAt,
     this.operatorNote,
+    this.threadId,
   });
 
   final String requestId;
@@ -94,13 +95,9 @@ class ListingRequest {
   /// 運営からのひとこと。
   final String? operatorNote;
 
-  String get statusLabel => switch (status) {
-    'open' => '確認中',
-    'applied' => '反映済み',
-    'rejected' => '見送り',
-    'answered' => '回答済み',
-    _ => status,
-  };
+  /// このイベントの運営とのやりとり(スレッド)。`POST /my-listings/{eventId}/requests` の応答だけに入る。
+  /// スレッドが見つからない古いイベントでは null。
+  final String? threadId;
 
   factory ListingRequest.fromJson(Map<String, dynamic> json) => ListingRequest(
     requestId: json['requestId'] as String,
@@ -114,5 +111,6 @@ class ListingRequest {
     createdAt: parseDateTime(json['createdAt']),
     resolvedAt: parseDateTime(json['resolvedAt']),
     operatorNote: json['operatorNote'] as String?,
+    threadId: json['threadId'] as String?,
   );
 }

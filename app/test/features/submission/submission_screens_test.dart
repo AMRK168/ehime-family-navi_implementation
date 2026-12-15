@@ -1,14 +1,22 @@
 import 'package:ehime_navi_app/app/main_navigation_providers.dart';
+import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
 import 'package:ehime_navi_app/features/submission/event_submit_screen.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
 import 'package:ehime_navi_app/features/submission/widgets/resubmit_banner.dart';
+import 'package:ehime_navi_app/features/submission/widgets/submission_history_section.dart';
+import 'package:ehime_navi_app/features/submission/widgets/submit_done_view.dart';
+import 'package:ehime_navi_app/features/thread/thread_providers.dart';
+import 'package:ehime_navi_app/features/thread/thread_screen.dart';
+import 'package:ehime_navi_app/features/thread/widgets/unread_dot.dart';
 import 'package:ehime_navi_app/models/event.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/price_band.dart';
+import 'package:ehime_navi_app/models/thread.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import '../support/fakes.dart';
 import '../support/harness.dart';
@@ -18,11 +26,18 @@ const _phone = '089-123-4567';
 Future<(TestHarness, FakeSubmissionRepository)> _open(
   WidgetTester tester, {
   Event? resubmit,
+  FakeThreadRepository? threads,
 }) async {
   useTallScreen(tester);
   final repo = FakeSubmissionRepository();
   final h = await TestHarness.create(
-    overrides: [submissionRepositoryProvider.overrideWithValue(repo)],
+    overrides: [
+      submissionRepositoryProvider.overrideWithValue(repo),
+      threadRepositoryProvider.overrideWithValue(
+        threads ?? FakeThreadRepository(),
+      ),
+      currentUserIdProvider.overrideWithValue('u1'),
+    ],
   );
   h.container.read(selectedTabProvider.notifier).select(MainTab.submit);
   if (resubmit != null) {
@@ -45,6 +60,8 @@ Future<void> _pickStartToday(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('ja_JP'));
+
   testWidgets('未入力・参加費・掲載可否の未選択では送信できない。submission_started は1回', (tester) async {
     final (h, repo) = await _open(tester);
     expect(
@@ -71,7 +88,12 @@ void main() {
   });
 
   testWidgets('入力 → 申請 → 完了表示。日付だけ・料金帯・時間を送り、電話番号は残らない', (tester) async {
-    final (h, repo) = await _open(tester);
+    final threads = FakeThreadRepository();
+    final (h, repo) = await _open(tester, threads: threads);
+    // アプリではタブのアイコンが一覧を見続けている。
+    h.container.listen(threadsProvider, (_, _) {});
+    await tester.pump();
+    final listCallsBefore = threads.listCalls;
 
     await _type(tester, 'イベント名', '朝市まつり');
     await _type(tester, '場所', '松山城');
@@ -97,6 +119,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('申請を受け付けました'), findsOneWidget);
+    expect(find.text(SubmitDoneView.historyNote), findsOneWidget);
+    expect(threads.listCalls, listCallsBefore + 1, reason: '申請の履歴を取り直す');
     final sent = repo.submitted!;
     final draft = sent.eventDraft.toJson();
     final today = DateTime.now();
@@ -136,6 +160,58 @@ void main() {
     );
     expect(title.controller!.text, isEmpty);
     expect(h.logsOf('submission_started'), hasLength(2));
+  });
+
+  testWidgets('申請の履歴: スレッドが無ければ出さない', (tester) async {
+    final threads = FakeThreadRepository();
+    await _open(tester, threads: threads);
+    await tester.pumpAndSettle();
+    expect(threads.listCalls, 1);
+    expect(find.text(SubmissionHistorySection.heading), findsNothing);
+  });
+
+  testWidgets('申請の履歴: 状態と未読の印を出し、押すとスレッドを開いて既読にする', (tester) async {
+    ThreadSummary thread(String id, String title, String status, {DateTime? op}) =>
+        ThreadSummary(
+          threadId: id,
+          title: title,
+          submissionStatus: status,
+          createdAt: DateTime.utc(2026, 12, 1),
+          lastMessageAt: op ?? DateTime.utc(2026, 12, 1),
+          lastOperatorMessageAt: op ?? DateTime.utc(2026, 12, 1),
+        );
+    final threads = FakeThreadRepository(
+      threads: [
+        thread('t1', '朝市まつり', ThreadSubmissionStatus.received),
+        thread('t2', '親子工作', ThreadSubmissionStatus.published, op: DateTime.utc(2026, 12, 5)),
+        thread('t3', '夜の催し', ThreadSubmissionStatus.rejected, op: DateTime.utc(2026, 12, 6)),
+      ],
+    );
+    threads.messagesByThread['t2'] = [
+      ThreadMessage(
+        messageId: 'm1',
+        from: ThreadMessageFrom.system,
+        kind: ThreadMessageKind.status,
+        body: '承認しました。掲載を始めました',
+        createdAt: DateTime.utc(2026, 12, 5),
+      ),
+    ];
+    final (h, _) = await _open(tester, threads: threads);
+    await tester.pumpAndSettle();
+
+    expect(find.text(SubmissionHistorySection.heading), findsOneWidget);
+    expect(find.text('確認中'), findsOneWidget);
+    expect(find.text('掲載中'), findsOneWidget);
+    expect(find.text('見送り'), findsOneWidget);
+    expect(find.byType(UnreadDot), findsNWidgets(2), reason: '受付の知らせだけの t1 は未読にしない');
+
+    await tester.tap(find.text('親子工作'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId, 't2');
+    await tester.tap(find.byType(BackButton)); // 日本語では pageBack が使えない(Back のツールチップを探すため)
+    await tester.pumpAndSettle();
+    expect(find.byType(UnreadDot), findsOneWidget, reason: 't2 は既読になった');
+    expect(h.prefs.getString('thread_last_seen'), contains('t2'));
   });
 
   testWidgets('時間の補足は60字まで', (tester) async {

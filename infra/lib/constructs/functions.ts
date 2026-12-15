@@ -21,7 +21,7 @@ export interface FunctionsProps {
 const COLLECT_TABLES: readonly TableKey[] = ['events', 'sourceSites', 'collectionRuns', 'businesses', 'guests'];
 const ALL_TABLES: readonly TableKey[] = [
   'guests', 'events', 'reservations', 'visits', 'submissions',
-  'businesses', 'businessLinks', 'listingRequests', 'attributes', 'logs', 'sourceSites', 'collectionRuns',
+  'businesses', 'businessLinks', 'listingRequests', 'threadMessages', 'attributes', 'logs', 'sourceSites', 'collectionRuns',
 ];
 
 /**

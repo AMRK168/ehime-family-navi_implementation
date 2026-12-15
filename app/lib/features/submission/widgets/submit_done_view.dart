@@ -6,6 +6,9 @@ class SubmitDoneView extends StatelessWidget {
 
   final VoidCallback onReset;
 
+  /// 運営からの連絡の見方の案内。
+  static const String historyNote = '申請の履歴で、運営からの連絡を確認できます';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -30,6 +33,12 @@ class SubmitDoneView extends StatelessWidget {
             Text(
               '運営からご連絡のうえ掲載します',
               style: theme.textTheme.bodyLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              historyNote,
+              style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),

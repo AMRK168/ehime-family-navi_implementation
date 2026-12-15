@@ -14,6 +14,12 @@ String formatMonthDay(DateTime? value) {
   return d == null ? kNoValue : DateFormat('M/d', _locale).format(d);
 }
 
+/// `11/3 9:05`(メッセージの日時向け)。
+String formatMonthDayTime(DateTime? value) {
+  final d = _local(value);
+  return d == null ? kNoValue : DateFormat('M/d H:mm', _locale).format(d);
+}
+
 /// `2026年11月3日(月)`。
 String formatDateJa(DateTime? value) {
   final d = _local(value);

@@ -114,25 +114,25 @@ void main() {
     );
   });
 
-  test('ListingRequest を読み、状態の表示名を返す', () {
+  test('ListingRequest を読み、スレッドの ID(無ければ null)を持つ', () {
     final r = ListingRequest.fromJson({
       'requestId': 'req_1',
       'eventId': 'e1',
       'type': 'change',
       'changes': {'title': '新しい名前'},
       'message': null,
-      'status': 'applied',
+      'status': 'open',
       'createdAt': '2026-12-03T00:00:00.000Z',
       'resolvedAt': null,
       'operatorNote': null,
+      'threadId': 'sub_1',
     });
     expect(r.changes, {'title': '新しい名前'});
-    expect(r.statusLabel, '反映済み');
+    expect(r.status, 'open');
+    expect(r.threadId, 'sub_1');
     expect(
-      ['open', 'applied', 'rejected', 'answered'].map(
-        (s) => ListingRequest(requestId: 'x', eventId: 'e', type: 'consult', status: s).statusLabel,
-      ),
-      ['確認中', '反映済み', '見送り', '回答済み'],
+      ListingRequest.fromJson({'requestId': 'r', 'eventId': 'e', 'threadId': null}).threadId,
+      isNull,
     );
   });
 }

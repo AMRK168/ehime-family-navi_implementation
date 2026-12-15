@@ -10,12 +10,15 @@ import '../features/locked/localens_locked_screen.dart';
 import '../features/schedule/schedule_screen.dart';
 import '../features/submission/event_submit_screen.dart';
 import '../features/submission/my_listings_screen.dart';
+import '../features/thread/threads_refresher.dart';
 import 'main_navigation_providers.dart';
 import 'router.dart';
+import 'tab_icon.dart';
 
 /// タブシェル。5タブ(+事業者のときは「掲載管理」)を IndexedStack で保持する。
 /// AppBar はホームタブのときだけここで表示する(各タブ画面は AppBar を持たない)。
 /// `screen_view` はタブ切替時にここで記録する。
+/// 運営とのやりとりの未読の印はタブのアイコン([TabIcon])、取り直しは [ThreadsRefresher] が受け持つ。
 class MainNavigation extends ConsumerStatefulWidget {
   const MainNavigation({super.key});
 
@@ -84,12 +87,14 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
               ],
             )
           : null,
-      body: IndexedStack(
-        index: index,
-        children: [
-          for (final tab in tabs)
-            KeyedSubtree(key: ValueKey(tab), child: _screenFor(tab)),
-        ],
+      body: ThreadsRefresher(
+        child: IndexedStack(
+          index: index,
+          children: [
+            for (final tab in tabs)
+              KeyedSubtree(key: ValueKey(tab), child: _screenFor(tab)),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
@@ -98,8 +103,8 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
         destinations: [
           for (final tab in tabs)
             NavigationDestination(
-              icon: Icon(tab.icon),
-              selectedIcon: Icon(tab.selectedIcon),
+              icon: TabIcon(tab: tab),
+              selectedIcon: TabIcon(tab: tab, selected: true),
               label: tab.label,
             ),
         ],

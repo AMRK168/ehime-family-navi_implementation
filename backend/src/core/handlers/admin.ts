@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound, ok, type ApiResponse } from '../http.js
 import { buildImageUrl } from '../images.js';
 import { newId } from '../ids.js';
 import { municipalityFromText } from '../personalization.js';
+import { postMessage } from '../threads.js';
 import type { LatLng } from '../../ports/geocoder.js';
 import type { Business, EventDraft, EventRecord, Submission } from '../types.js';
 import { isObject, optString, reqOneOf } from '../validation.js';
@@ -90,6 +91,7 @@ function buildEvent(s: Submission, c: Ctx, eventId: string, businessId: string, 
     closedDates: d.closedDates.filter((x) => x <= period.endDate),
     hoursNote: d.hoursNote,
     ownerBusinessId: businessId,
+    submissionId: s.submissionId,
     approvedAt: now,
     expiresAt: period.expiresAt,
     createdAt: now,
@@ -176,7 +178,13 @@ export async function approve(c: Ctx): Promise<ApiResponse> {
 
   await c.deps.tables.businesses.put(business);
   await c.deps.tables.events.put(buildEvent(submission, c, eventId, business.businessId, now, period, coords));
-  await c.deps.tables.submissions.put({ ...submission, status: 'published', eventId, businessId: business.businessId, approvedAt: now });
+  const published: Submission = { ...submission, status: 'published', eventId, businessId: business.businessId, approvedAt: now };
+  await c.deps.tables.submissions.put(published);
+  await postMessage(c.deps.tables, published, {
+    from: 'system',
+    kind: 'status',
+    body: `承認しました。掲載を始めました(掲載は ${period.expiresAt} まで)${period.clamped ? '。終了日を掲載期間の上限に合わせました' : ''}`,
+  }, now);
   return ok({
     submissionId,
     status: 'published',

@@ -9,6 +9,8 @@ import * as events from './handlers/events.js';
 import * as adminBusinesses from './handlers/adminBusinesses.js';
 import * as business from './handlers/business.js';
 import * as listingRequests from './handlers/listingRequests.js';
+import * as adminThreads from './handlers/adminThreads.js';
+import * as threads from './handlers/threads.js';
 import * as logs from './handlers/logs.js';
 import * as myListings from './handlers/myListings.js';
 import * as recommend from './handlers/recommend.js';
@@ -51,6 +53,10 @@ const ROUTES: Route[] = [
   // 事業者(business_listing_spec_v2.md)。権限はゲスト ID で判定する。/my-listings/requests は /:eventId より先に置く。
   { method: 'GET', path: '/me/business', auth: 'user', handler: business.me },
   { method: 'POST', path: '/business-links/redeem', auth: 'user', handler: business.redeem },
+  // 運営とのやりとり(operator_console_spec_v2.md)。申請したゲスト・承認時の事業者のメンバーだけが見られる。
+  { method: 'GET', path: '/me/threads', auth: 'user', handler: threads.list },
+  { method: 'GET', path: '/threads/:threadId/messages', auth: 'user', handler: threads.messages },
+  { method: 'POST', path: '/threads/:threadId/messages', auth: 'user', handler: threads.post },
   { method: 'GET', path: '/my-listings', auth: 'user', handler: myListings.list },
   { method: 'GET', path: '/my-listings/requests', auth: 'user', handler: listingRequests.list },
   { method: 'PUT', path: '/my-listings/:eventId/schedule', auth: 'user', handler: myListings.updateSchedule },
@@ -63,6 +69,11 @@ const ROUTES: Route[] = [
 
   { method: 'GET', path: '/admin/submissions', auth: 'admin', handler: admin.listSubmissions },
   { method: 'POST', path: '/admin/submissions/:id/approve', auth: 'admin', handler: admin.approve },
+  { method: 'POST', path: '/admin/submissions/:id/reject', auth: 'admin', handler: adminThreads.rejectSubmission },
+  { method: 'GET', path: '/admin/threads', auth: 'admin', handler: adminThreads.list },
+  { method: 'GET', path: '/admin/threads/:threadId/messages', auth: 'admin', handler: adminThreads.messages },
+  { method: 'POST', path: '/admin/threads/:threadId/messages', auth: 'admin', handler: adminThreads.post },
+  { method: 'GET', path: '/admin/collection-runs', auth: 'admin', handler: adminThreads.collectionRuns },
   { method: 'GET', path: '/admin/businesses', auth: 'admin', handler: adminBusinesses.listBusinesses },
   { method: 'POST', path: '/admin/businesses/:id/link-codes', auth: 'admin', handler: adminBusinesses.issueLinkCode },
   { method: 'DELETE', path: '/admin/businesses/:id/members/:userId', auth: 'admin', handler: adminBusinesses.removeMember },

@@ -6,10 +6,12 @@ import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/models/event.dart';
 import 'package:ehime_navi_app/models/event_submission.dart';
 import 'package:ehime_navi_app/models/listing_request.dart';
+import 'package:ehime_navi_app/models/thread.dart';
 import 'package:ehime_navi_app/models/user_attribute.dart';
 import 'package:ehime_navi_app/repositories/attribute_repository.dart';
 import 'package:ehime_navi_app/repositories/business_repository.dart';
 import 'package:ehime_navi_app/repositories/submission_repository.dart';
+import 'package:ehime_navi_app/repositories/thread_repository.dart';
 
 /// 申請 API の代役。呼ばれた順序と最後の申請内容を記録する。
 class FakeSubmissionRepository extends SubmissionRepository {
@@ -67,7 +69,9 @@ class FakeBusinessRepository extends BusinessRepository {
   ApiException? listingsError;
   ApiException? scheduleError;
   List<Event> listings = [];
-  List<ListingRequest> requests = [];
+
+  /// `createRequest` の応答の `threadId`(null ならスレッドが見つからなかった扱い)。
+  String? requestThreadId;
 
   @override
   Future<bool> me() async {
@@ -118,14 +122,67 @@ class FakeBusinessRepository extends BusinessRepository {
       eventId: eventId,
       type: draft.type,
       status: 'open',
+      threadId: requestThreadId,
     );
+  }
+}
+
+/// 運営とのやりとり API の代役。[threads] が一覧、[messagesByThread] がメッセージ(古い順)。
+class FakeThreadRepository extends ThreadRepository {
+  FakeThreadRepository({List<ThreadSummary>? threads})
+    : threads = threads ?? [],
+      super(Dio());
+
+  List<ThreadSummary> threads;
+  final Map<String, List<ThreadMessage>> messagesByThread = {};
+  final List<({String threadId, String body})> sent = [];
+  int listCalls = 0;
+  int messagesCalls = 0;
+  ApiException? listError;
+  ApiException? sendError;
+
+  /// 非 null の間、send を完了させない(送信中の状態を作る)。
+  Completer<void>? sendGate;
+
+  @override
+  Future<List<ThreadSummary>> list() async {
+    listCalls++;
+    final error = listError;
+    if (error != null) throw error;
+    return threads;
   }
 
   @override
-  Future<List<ListingRequest>> listRequests({String? eventId}) async => [
-    for (final r in requests)
-      if (eventId == null || r.eventId == eventId) r,
-  ];
+  Future<List<ThreadMessage>> messages(String threadId) async {
+    messagesCalls++;
+    final found = messagesByThread[threadId];
+    if (found == null) {
+      throw const ApiException(
+        code: 'NOT_FOUND',
+        message: '見つかりませんでした',
+        status: 404,
+      );
+    }
+    return List.of(found);
+  }
+
+  @override
+  Future<ThreadMessage> send(String threadId, String body) async {
+    sent.add((threadId: threadId, body: body));
+    await sendGate?.future;
+    final error = sendError;
+    if (error != null) throw error;
+    final created = ThreadMessage(
+      messageId: 'm_sent_${sent.length}',
+      from: ThreadMessageFrom.applicant,
+      kind: ThreadMessageKind.text,
+      body: body,
+      createdAt: DateTime.utc(2026, 12, 20, 3, sent.length),
+      mine: true,
+    );
+    messagesByThread.putIfAbsent(threadId, () => []).add(created);
+    return created;
+  }
 }
 
 /// 属性 API の代役。

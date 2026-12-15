@@ -7,6 +7,7 @@ import '../../core/session/session_providers.dart';
 import '../../models/event.dart';
 import '../../models/event_submission.dart';
 import '../../repositories/repository_providers.dart';
+import '../thread/thread_providers.dart';
 import 'picked_image.dart';
 
 /// 申請フォームの進行状態。
@@ -70,6 +71,8 @@ class SubmitController extends Notifier<SubmitState> {
         AnalyticsKeys.phonePublishAllowed: phonePublishAllowed,
       });
       ref.read(resubmitSourceProvider.notifier).clear();
+      // 申請の履歴に新しいスレッドを出す(受付の知らせだけなら未読にはならない。isThreadUnread)。
+      ref.invalidate(threadsProvider);
       state = const SubmitState(phase: SubmitPhase.done);
       return true;
     } on Object catch (e) {

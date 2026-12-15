@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/event.dart';
 import '../common/widgets/async_value_view.dart';
+import '../thread/thread_providers.dart';
 import 'listing_actions.dart';
 import 'listing_request_sheet.dart';
 import 'listings_providers.dart';
@@ -15,7 +16,7 @@ class MyListingsScreen extends ConsumerWidget {
 
   /// 画面の上に出す案内。
   static const String headerNote =
-      '料金・タイトル・場所・説明の変更は、運営への連絡から申請してください。返事は運営から電話でご連絡します';
+      '料金・タイトル・場所・説明の変更は、運営への連絡から申請してください。運営からの返事は『運営とのやりとり』に届きます';
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(myListingsProvider);
@@ -29,6 +30,7 @@ class MyListingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final unread = ref.watch(unreadThreadIdsProvider);
     // 事業者の権限が外れていたら(403)、権限を取り直してタブを隠す。
     ref.listen(myListingsProvider, (previous, next) {
       if (next.hasError && isNotBusiness(next.error)) {
@@ -71,6 +73,11 @@ class MyListingsScreen extends ConsumerWidget {
                           onContact: () => ListingRequestSheet.show(context, e),
                           onWithdraw: () => confirmWithdraw(context, ref, e),
                           onResubmit: () => startResubmit(ref, e),
+                          onThread: () => openEventThread(context, ref, e),
+                          threadUnread: unread.contains(
+                            ref.watch(threadForEventProvider(e.eventId))
+                                ?.threadId,
+                          ),
                         ),
                     ],
                   ),
