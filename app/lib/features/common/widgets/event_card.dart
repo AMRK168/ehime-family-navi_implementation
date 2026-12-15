@@ -5,10 +5,12 @@ import '../../../app/router.dart';
 import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/analytics_service.dart';
 import '../../../core/analytics/impression_tracker.dart';
+import '../../../core/util/open_days.dart';
 import '../../../models/event.dart';
 import '../format/category_labels.dart';
 import '../format/date_format.dart';
 import 'ai_collected_badge.dart';
+import 'closed_today_label.dart';
 import 'date_badge.dart';
 
 /// 一覧用イベントカード。
@@ -86,6 +88,9 @@ class EventCard extends ConsumerWidget {
                         spacing: 6,
                         runSpacing: 4,
                         children: [
+                          // Wrap の間隔が空かないよう、出すときだけ並べる。
+                          if (isClosedToday(event, DateTime.now()))
+                            ClosedTodayLabel(event: event),
                           if (event.category != null)
                             _CategoryChip(label: categoryLabelOf(event.category!)),
                           if (event.isAiCollected) const AiCollectedBadge(),

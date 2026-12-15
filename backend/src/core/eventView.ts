@@ -1,19 +1,27 @@
 import type { Ctx } from './context.js';
+import { todayJst } from './dates.js';
 import { isGoogleCoordsExpired } from './geo.js';
 import { buildImageUrl } from './images.js';
+import { UNKNOWN_HOURS } from './schedule.js';
 import type { EventRecord } from './types.js';
 
-/** 一般ユーザーに見せてよい状態か。申請中・承認待ちは見せない。 */
+/** 掲載期間(expiresAt)を過ぎたか。expiresAt は掲載の最終日(その日までは公開)。 */
+export function isExpired(e: EventRecord, today: string = todayJst()): boolean {
+  return e.expiresAt !== undefined && e.expiresAt < today;
+}
+
+/** 一般ユーザーに見せてよい状態か。申請中・承認待ち・取り下げ・掲載期間切れは見せない。 */
 export function isPublished(e: EventRecord): boolean {
-  return e.submissionStatus === undefined || e.submissionStatus === 'published';
+  const status = e.submissionStatus === undefined || e.submissionStatus === 'published';
+  return status && !isExpired(e);
 }
 
 /**
- * 保存形式 → API出力。imageKey / listerCode / sourceSiteId は出さない。
+ * 保存形式 → API出力。imageKey / ownerBusinessId / sourceSiteId は出さない。
  * contactPhone は保存されている場合のみ出す(保存は phonePublishAllowed=true の掲載に限る)。
- * submissionStatus は /my-listings のみ。
+ * submissionStatus / approvedAt / expiresAt は掲載管理(/my-listings)のみ。
  */
-export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, includeStatus = false): Record<string, unknown> {
+export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, forOwner = false): Record<string, unknown> {
   const imageUrl = e.imageKey
     ? buildImageUrl(c.deps.config.assetBaseUrl, e.imageKey, c.req.origin) ?? e.imageUrl
     : e.imageUrl;
@@ -36,12 +44,22 @@ export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, includ
     completeness: e.completeness,
     missingFields: e.missingFields,
     createdAt: e.createdAt,
+    // 料金帯・開催時間・お休み(business_listing_spec_v2.md 2・3章)。AI 収集は料金不明・時間未定。
+    priceBand: e.priceBand ?? 'unknown',
+    hours: e.hours ?? UNKNOWN_HOURS,
+    closedDates: e.closedDates ?? [],
+    hoursNote: e.hoursNote ?? null,
   };
   if (e.contactPhone) view.contactPhone = e.contactPhone;
   // Google の place_id(規約上、期限なしで保存・利用できる)。アプリの「地図でルートを見る」で目的地を正確に指すのに使う。
   if (e.placeId) view.placeId = e.placeId;
   // 市町の識別子(例: matsuyama)。Instagram 投稿文のハッシュタグ(#松山市)に使う。
   if (e.municipality) view.municipality = e.municipality;
-  if (includeStatus && e.submissionStatus) view.submissionStatus = e.submissionStatus;
+  if (forOwner) {
+    if (e.submissionStatus) view.submissionStatus = e.submissionStatus;
+    if (e.approvedAt) view.approvedAt = e.approvedAt;
+    if (e.expiresAt) view.expiresAt = e.expiresAt;
+    view.expired = isExpired(e);
+  }
   return view;
 }

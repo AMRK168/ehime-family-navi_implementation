@@ -5,49 +5,39 @@ import '../../app/main_navigation_providers.dart';
 import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/api/api_error.dart';
-import '../../core/storage/prefs_providers.dart';
+import '../../core/session/business_providers.dart';
 import '../../repositories/repository_providers.dart';
 
 /// 入力を正規化する(前後の空白を除き、大文字にする)。
-String normalizeListerCode(String raw) => raw.trim().toUpperCase();
+String normalizeLinkCode(String raw) => raw.trim().toUpperCase();
 
-final RegExp _codePattern = RegExp(r'^LISTER(-[A-Z0-9]+)+$');
+final RegExp _codePattern = RegExp(r'^LINK(-[A-Z0-9]+)+$');
 
-/// `LISTER-XXXX-XXXX` 形式かをゆるく確認する(桁数は見ない。最終判断はサーバー)。
-bool looksLikeListerCode(String normalized) =>
-    _codePattern.hasMatch(normalized);
+/// `LINK-XXXX-XXXX` 形式かをゆるく確認する(桁数は見ない。最終判断はサーバー)。
+bool looksLikeLinkCode(String normalized) => _codePattern.hasMatch(normalized);
 
-/// S-10 承認コード登録シート。イベント掲載タブと設定画面の両方から [show] で開く。
-///
-/// 成功すると端末にコードを保存し(掲載管理タブが出る)、掲載管理タブへ移動する。
-class CodeRegisterSheet extends ConsumerStatefulWidget {
-  const CodeRegisterSheet({super.key});
+/// 事業者の引き継ぎシート(設定 S-14)。運営が発行した1回限りの引き継ぎコードを入力すると、
+/// この端末が事業者のメンバーになり、「掲載管理」タブが出る。
+class BusinessLinkSheet extends ConsumerStatefulWidget {
+  const BusinessLinkSheet({super.key});
 
   static Future<void> show(BuildContext context) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => const CodeRegisterSheet(),
+      builder: (_) => const BusinessLinkSheet(),
     );
   }
 
   @override
-  ConsumerState<CodeRegisterSheet> createState() => _CodeRegisterSheetState();
+  ConsumerState<BusinessLinkSheet> createState() => _BusinessLinkSheetState();
 }
 
-class _CodeRegisterSheetState extends ConsumerState<CodeRegisterSheet> {
+class _BusinessLinkSheetState extends ConsumerState<BusinessLinkSheet> {
   final _controller = TextEditingController();
   bool _busy = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    ref.read(analyticsProvider).log(AnalyticsEvents.screenView, {
-      AnalyticsKeys.screen: AnalyticsScreens.codeRegister,
-    });
-  }
 
   @override
   void dispose() {
@@ -55,16 +45,16 @@ class _CodeRegisterSheetState extends ConsumerState<CodeRegisterSheet> {
     super.dispose();
   }
 
-  Future<void> _register() async {
+  Future<void> _redeem() async {
     if (_busy) return;
-    final code = normalizeListerCode(_controller.text);
-    if (!looksLikeListerCode(code)) {
-      setState(() => _error = 'コードの形式を確認してください(例: LISTER-XXXX-XXXX)');
+    final code = normalizeLinkCode(_controller.text);
+    if (!looksLikeLinkCode(code)) {
+      setState(() => _error = 'コードの形式を確認してください(例: LINK-XXXX-XXXX)');
       return;
     }
     // await をまたいで使うものは先に取り出す(シートが閉じられても処理を完了できるように)。
-    final repository = ref.read(listerRepositoryProvider);
-    final listerCode = ref.read(listerCodeProvider.notifier);
+    final container = ProviderScope.containerOf(context);
+    final repository = ref.read(businessRepositoryProvider);
     final analytics = ref.read(analyticsProvider);
     final tab = ref.read(selectedTabProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
@@ -74,19 +64,18 @@ class _CodeRegisterSheetState extends ConsumerState<CodeRegisterSheet> {
       _error = null;
     });
     try {
-      final result = await repository.verify(code);
-      if (!result.valid) {
-        _fail('コードが見つかりません');
-        return;
-      }
-      await listerCode.set(code);
-      analytics.log(AnalyticsEvents.listerCodeRegistered);
-      tab.select(MainTab.listings);
-      messenger.showSnackBar(const SnackBar(content: Text('掲載管理が使えるようになりました')));
-      if (mounted) navigator.pop();
+      await repository.redeem(code);
     } on ApiException catch (e) {
-      _fail(e.code == 'NOT_FOUND' ? 'コードが見つかりません' : e.message);
+      _fail(e.code == 'NOT_FOUND' ? 'コードが見つからないか、期限が切れています' : e.message);
+      return;
     }
+    // 権限を取り直してから(掲載管理タブが出てから)タブを移す。
+    container.invalidate(isBusinessProvider);
+    await container.read(isBusinessProvider.future);
+    analytics.log(AnalyticsEvents.businessLinked);
+    tab.select(MainTab.listings);
+    messenger.showSnackBar(const SnackBar(content: Text('掲載管理が使えるようになりました')));
+    if (mounted) navigator.pop();
   }
 
   void _fail(String message) {
@@ -111,9 +100,12 @@ class _CodeRegisterSheetState extends ConsumerState<CodeRegisterSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('掲載者コードを登録', style: theme.textTheme.titleLarge),
+          Text('事業者の引き継ぎ', style: theme.textTheme.titleLarge),
           const SizedBox(height: 8),
-          Text('運営から届いたコードを入力してください。', style: theme.textTheme.bodyMedium),
+          Text(
+            '別の端末やブラウザで掲載管理を使うときに、運営が発行した引き継ぎコードを入力してください。コードは1回だけ使えます。',
+            style: theme.textTheme.bodyMedium,
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _controller,
@@ -123,16 +115,17 @@ class _CodeRegisterSheetState extends ConsumerState<CodeRegisterSheet> {
             enableSuggestions: false,
             textCapitalization: TextCapitalization.characters,
             textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _register(),
+            onSubmitted: (_) => _redeem(),
             decoration: InputDecoration(
-              labelText: 'コード',
-              hintText: 'LISTER-XXXX-XXXX',
+              labelText: '引き継ぎコード',
+              hintText: 'LINK-XXXX-XXXX',
               errorText: _error,
+              errorMaxLines: 3,
             ),
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _busy ? null : _register,
+            onPressed: _busy ? null : _redeem,
             child: _busy
                 ? SizedBox(
                     width: 20,

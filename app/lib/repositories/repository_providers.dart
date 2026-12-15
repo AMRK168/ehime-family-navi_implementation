@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api/api_client.dart';
 import '../core/api/plain_dio.dart';
 import 'attribute_repository.dart';
+import 'business_repository.dart';
 import 'event_repository.dart';
-import 'lister_repository.dart';
 import 'log_repository.dart';
 import 'reservation_repository.dart';
 import 'submission_repository.dart';
@@ -32,8 +32,8 @@ final submissionRepositoryProvider = Provider<SubmissionRepository>(
   ),
 );
 
-final listerRepositoryProvider = Provider<ListerRepository>(
-  (ref) => ListerRepository(ref.watch(apiDioProvider)),
+final businessRepositoryProvider = Provider<BusinessRepository>(
+  (ref) => BusinessRepository(ref.watch(apiDioProvider)),
 );
 
 final attributeRepositoryProvider = Provider<AttributeRepository>(

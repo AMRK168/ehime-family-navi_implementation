@@ -1,8 +1,13 @@
-// api_contract_v2.md / backend_spec_v2.md / requirements.md 6章に準拠した型。
+// api_contract_v2.md / backend_spec_v2.md / requirements.md 6章 / business_listing_spec_v2.md に準拠した型。
+import type { PriceBand } from './price.js';
+import type { Hours } from './schedule.js';
+
+export type { PriceBand, Hours };
 
 export type EventSource = 'ai_collected' | 'user_submitted';
 export type Completeness = 'full' | 'partial';
-export type EventPublishStatus = 'pending' | 'approved' | 'published';
+/** withdrawn = 掲載者が取り下げた(非公開)。掲載期間(expiresAt)の終了は状態を変えずに日付で判定する。 */
+export type EventPublishStatus = 'pending' | 'approved' | 'published' | 'withdrawn';
 
 /** DynamoDB / ローカルJSON に保存するイベント。API出力は eventView.ts で整形する。 */
 export interface EventRecord {
@@ -24,7 +29,21 @@ export interface EventRecord {
   completeness: Completeness;
   missingFields: string[];
   submissionStatus?: EventPublishStatus;
-  listerCode?: string;
+  /** 料金帯。無ければ unknown(AI 収集)。 */
+  priceBand?: PriceBand;
+  /** 開催時間。無ければ時間未定(AI 収集)。 */
+  hours?: Hours;
+  /** 期間内のお休みの日(YYYY-MM-DD)。 */
+  closedDates?: string[];
+  /** 時間の補足(60字以内)。 */
+  hoursNote?: string | null;
+  /** 掲載した事業者(利用者の掲載のみ)。編集の権限の判定に使う。API には出さない。 */
+  ownerBusinessId?: string;
+  /** 運営が承認した日時。 */
+  approvedAt?: string;
+  /** 掲載の最終日(JST の YYYY-MM-DD。承認日 + LISTING_MAX_DAYS)。過ぎたら非公開。 */
+  expiresAt?: string;
+  withdrawnAt?: string;
   /** phonePublishAllowed=true の掲載のみ存在する。 */
   contactPhone?: string;
   /** 市町の識別子(MUNICIPALITIES)。おすすめの「お住まいの市町」判定に使う。収集時は場所または収集元の名前から、承認時は場所から決める。 */
@@ -46,6 +65,8 @@ export interface Guest {
   userId: string;
   createdAt: string;
   lastSeenAt: string;
+  /** 引き継ぎコードの入力失敗の記録(総当たり対策)。 */
+  linkFailures?: { count: number; since: string };
 }
 
 export interface Reservation {
@@ -69,11 +90,17 @@ export interface Visit {
 
 export interface EventDraft {
   title: string;
+  /** YYYY-MM-DD */
   startDate: string;
+  /** YYYY-MM-DD */
   endDate: string;
   locationName: string;
   description: string;
   imageKey: string | null;
+  priceBand: PriceBand;
+  hours: Hours;
+  closedDates: string[];
+  hoursNote: string | null;
 }
 
 export type SubmissionStatus = 'received' | 'approved' | 'rejected' | 'published';
@@ -88,15 +115,67 @@ export interface Submission {
   submittedByUserId: string;
   createdAt: string;
   eventId?: string;
-  listerCode?: string;
+  /** 承認のときに紐づけた事業者。 */
+  businessId?: string;
   approvedAt?: string;
+  /** 再申請のとき、元のイベント。 */
+  previousEventId?: string;
 }
 
-export interface ListerCode {
+/** 事業者アカウント(business_listing_spec_v2.md 4章)。 */
+export interface Business {
+  businessId: string;
+  /** 運営の管理用。公開しない。 */
+  name: string;
+  /** 運営からの連絡先。公開しない。権限の失効時に消す。 */
+  contactPhone: string | null;
+  /** 権限を持つゲスト ID。 */
+  memberUserIds: string[];
+  status: 'active' | 'revoked';
+  createdAt: string;
+  /** メンバーの最後の利用日時(ゲストの lastSeenAt の最大)。 */
+  lastActiveAt: string;
+  revokedAt?: string;
+}
+
+/** 引き継ぎコード(1回だけ使える。期限つき)。 */
+export interface BusinessLink {
   code: string;
-  ownerEventIds: string[];
-  issuedAt: string;
-  revoked: boolean;
+  businessId: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
+  usedByUserId?: string;
+}
+
+export type ListingRequestType = 'change' | 'consult';
+export type ListingRequestStatus = 'open' | 'applied' | 'rejected' | 'answered';
+
+/** 変更の申請で変えられる項目。 */
+export interface ListingChanges {
+  title?: string;
+  locationName?: string;
+  description?: string;
+  priceBand?: PriceBand;
+  hoursNote?: string | null;
+  startDate?: string;
+  endDate?: string;
+}
+
+/** 掲載者から運営への連絡(変更の申請・相談)。 */
+export interface ListingRequest {
+  requestId: string;
+  businessId: string;
+  eventId: string;
+  type: ListingRequestType;
+  changes?: ListingChanges;
+  message: string | null;
+  status: ListingRequestStatus;
+  createdByUserId: string;
+  createdAt: string;
+  resolvedAt?: string;
+  /** 運営からのひとこと(見送りの理由など)。掲載者に見せる。 */
+  operatorNote?: string | null;
 }
 
 export interface FamilyComposition {
@@ -121,6 +200,8 @@ export interface LogItem {
   payload: Record<string, unknown>;
   clientTime: string | null;
   createdAt: string;
+  /** 事業者のメンバーが送ったログ。実証実験の集計から外す。 */
+  isBusiness?: boolean;
 }
 
 export type FetchType = 'feed' | 'html';
@@ -192,6 +273,8 @@ export interface CollectionRun {
   stoppedReason?: string | null;
   /** 座標の保守の結果(取り直し・期限切れで削除・未取得の補完)。 */
   coordinates?: { refreshed: number; cleared: number; filled: number; skipped: number };
+  /** 事業者の権限の確認の結果(1年使われていない事業者の失効)。 */
+  businesses?: { checked: number; revoked: number };
   /** 当日(JST)の Gemini 呼び出し上限と、この実行の開始前に使った回数。 */
   callBudget?: { limit: number; usedBefore: number };
 }

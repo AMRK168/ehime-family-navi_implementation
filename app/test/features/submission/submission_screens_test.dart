@@ -1,10 +1,11 @@
 import 'package:ehime_navi_app/app/main_navigation_providers.dart';
-import 'package:ehime_navi_app/core/api/api_error.dart';
-import 'package:ehime_navi_app/core/storage/prefs_providers.dart';
-import 'package:ehime_navi_app/features/submission/code_register_sheet.dart';
+import 'package:ehime_navi_app/core/util/date_codec.dart';
 import 'package:ehime_navi_app/features/submission/event_submit_screen.dart';
-import 'package:ehime_navi_app/features/submission/my_listings_screen.dart';
+import 'package:ehime_navi_app/features/submission/submission_providers.dart';
+import 'package:ehime_navi_app/features/submission/widgets/resubmit_banner.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_schedule.dart';
+import 'package:ehime_navi_app/models/price_band.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,254 +15,178 @@ import '../support/harness.dart';
 
 const _phone = '089-123-4567';
 
-Event _event(String id, String title, {DateTime? deadline, String? status}) =>
-    Event(
-      eventId: id,
-      title: title,
-      source: EventSource.userSubmitted,
-      locationName: '松山城',
-      description: '説明',
-      startDate: DateTime.now().add(const Duration(days: 3)),
-      displayDeadline: deadline,
-      submissionStatus: status,
-    );
+Future<(TestHarness, FakeSubmissionRepository)> _open(
+  WidgetTester tester, {
+  Event? resubmit,
+}) async {
+  useTallScreen(tester);
+  final repo = FakeSubmissionRepository();
+  final h = await TestHarness.create(
+    overrides: [submissionRepositoryProvider.overrideWithValue(repo)],
+  );
+  h.container.read(selectedTabProvider.notifier).select(MainTab.submit);
+  if (resubmit != null) {
+    h.container.read(resubmitSourceProvider.notifier).set(resubmit);
+  }
+  await tester.pumpWidget(h.app(const EventSubmitScreen()));
+  await tester.pump();
+  return (h, repo);
+}
+
+Future<void> _type(WidgetTester tester, String label, String text) =>
+    tester.enterText(find.widgetWithText(TextFormField, label), text);
+
+/// 開始日: 日付の選択画面を開き、そのまま OK(今日)。
+Future<void> _pickStartToday(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(InkWell, '開始日'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('OK'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
-  group('EventSubmitScreen', () {
-    testWidgets('未入力・掲載可否の未選択では送信できない。submission_started は1回', (tester) async {
-      useTallScreen(tester);
-      final repo = FakeSubmissionRepository();
-      final h = await TestHarness.create(
-        overrides: [submissionRepositoryProvider.overrideWithValue(repo)],
-      );
-      h.container.read(selectedTabProvider.notifier).select(MainTab.submit);
-
-      await tester.pumpWidget(h.app(const EventSubmitScreen()));
-      await tester.pump();
-      expect(
-        find.text('イベント掲載には運営の確認が必要です。申請後、運営からご連絡のうえ掲載します'),
-        findsOneWidget,
-      );
-      expect(h.logsOf('submission_started'), hasLength(1));
-
-      await tester.tap(find.text('申請する'));
-      await tester.pump();
-      expect(find.text('イベント名を入力してください'), findsOneWidget);
-      expect(find.text('開始日時を選んでください'), findsOneWidget);
-      expect(find.text('掲載の可否を選んでください'), findsOneWidget);
-      expect(find.text('連絡先の電話番号を入力してください'), findsOneWidget);
-      expect(repo.calls, isEmpty);
-    });
-
-    testWidgets('入力 → 申請 → 完了表示。電話番号は端末にもログにも残らない', (tester) async {
-      useTallScreen(tester);
-      final repo = FakeSubmissionRepository();
-      final h = await TestHarness.create(
-        overrides: [submissionRepositoryProvider.overrideWithValue(repo)],
-      );
-      h.container.read(selectedTabProvider.notifier).select(MainTab.submit);
-      await tester.pumpWidget(h.app(const EventSubmitScreen()));
-      await tester.pump();
-
-      Future<void> type(String label, String text) async {
-        await tester.enterText(
-          find.widgetWithText(TextFormField, label),
-          text,
-        );
-      }
-
-      await type('イベント名', '朝市まつり');
-      await type('場所', '松山城');
-      await type('説明(短文)', '地元の朝市です');
-      await type('連絡先の電話番号(必須)', _phone);
-      // 開始日時: 日付 → 時刻の順に選ぶ。
-      await tester.tap(find.text('開始日時'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('掲載しない(運営連絡用のみ)'));
-      await tester.pump();
-
-      await tester.tap(find.text('申請する'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('申請を受け付けました'), findsOneWidget);
-      expect(find.text('運営からご連絡のうえ掲載します'), findsOneWidget);
-      final sent = repo.submitted!;
-      expect(sent.eventDraft.title, '朝市まつり');
-      expect(sent.eventDraft.locationName, '松山城');
-      expect(sent.applicantContact, _phone);
-      expect(sent.phonePublishAllowed, isFalse);
-      expect(sent.eventDraft.imageKey, isNull);
-
-      expect(h.logsOf('submission_completed').single['payload'], {
-        'hasImage': false,
-        'phonePublishAllowed': false,
-      });
-      final stored = [
-        for (final k in h.prefs.getKeys()) '$k=${h.prefs.get(k)}',
-      ].join('\n');
-      expect(stored, isNot(contains('089')));
-
-      // フォームを初期化して続けて申請できる。
-      await tester.tap(find.text('続けて申請する'));
-      await tester.pumpAndSettle();
-      expect(find.text('申請する'), findsOneWidget);
-      final title = tester.widget<TextFormField>(
-        find.widgetWithText(TextFormField, 'イベント名'),
-      );
-      expect(title.controller!.text, isEmpty);
-      expect(h.logsOf('submission_started'), hasLength(2));
-    });
-  });
-
-  group('CodeRegisterSheet', () {
-    Future<TestHarness> open(
-      WidgetTester tester,
-      FakeListerRepository repo,
-    ) async {
-      final h = await TestHarness.create(
-        overrides: [listerRepositoryProvider.overrideWithValue(repo)],
-      );
-      await tester.pumpWidget(
-        h.app(
-          Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => CodeRegisterSheet.show(context),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      return h;
+  testWidgets('未入力・参加費・掲載可否の未選択では送信できない。submission_started は1回', (tester) async {
+    final (h, repo) = await _open(tester);
+    expect(
+      find.text('イベント掲載には運営の確認が必要です。申請後、運営からご連絡のうえ掲載します'),
+      findsOneWidget,
+    );
+    expect(find.text(kListingPeriodNotice), findsOneWidget);
+    expect(find.text('掲載者コードをお持ちの方はこちら'), findsNothing);
+    expect(find.text('参加費(1人あたり・大人も子どもも同じ目安)'), findsOneWidget);
+    for (final band in PriceBand.submittable) {
+      expect(find.text(PriceBand.labelOf(band)), findsOneWidget);
     }
+    expect(find.text('料金不明'), findsNothing, reason: '申請では選べない');
+    expect(h.logsOf('submission_started'), hasLength(1));
 
-    testWidgets('成功: 正規化して検証 → 保存 → 掲載管理タブへ → SnackBar', (tester) async {
-      final repo = FakeListerRepository();
-      final h = await open(tester, repo);
-      expect(h.logsOf('screen_view').single['payload'], {'screen': 'S-10'});
-
-      await tester.enterText(find.byType(TextField), '  lister-ab12-cd34 ');
-      await tester.tap(find.text('登録'));
-      await tester.pumpAndSettle();
-
-      expect(repo.verified, ['LISTER-AB12-CD34']);
-      expect(h.container.read(listerCodeProvider), 'LISTER-AB12-CD34');
-      expect(h.container.read(selectedTabProvider), MainTab.listings);
-      expect(h.container.read(mainTabsProvider), contains(MainTab.listings));
-      expect(find.text('掲載管理が使えるようになりました'), findsOneWidget);
-      expect(find.byType(CodeRegisterSheet), findsNothing);
-      expect(h.logsOf('lister_code_registered'), hasLength(1));
-    });
-
-    testWidgets('無効コード(NOT_FOUND)は「コードが見つかりません」', (tester) async {
-      final repo = FakeListerRepository()
-        ..verifyError = const ApiException(
-          code: 'NOT_FOUND',
-          message: '見つかりませんでした',
-          status: 404,
-        );
-      final h = await open(tester, repo);
-
-      await tester.enterText(find.byType(TextField), 'LISTER-ZZZZ-ZZZZ');
-      await tester.tap(find.text('登録'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('コードが見つかりません'), findsOneWidget);
-      expect(h.container.read(listerCodeProvider), isNull);
-      expect(h.logsOf('lister_code_registered'), isEmpty);
-    });
-
-    testWidgets('形式が違えば API を呼ばない', (tester) async {
-      final repo = FakeListerRepository();
-      await open(tester, repo);
-
-      await tester.enterText(find.byType(TextField), 'hello');
-      await tester.tap(find.text('登録'));
-      await tester.pumpAndSettle();
-
-      expect(repo.verified, isEmpty);
-      expect(find.textContaining('コードの形式を確認してください'), findsOneWidget);
-    });
+    await tester.tap(find.text('申請する'));
+    await tester.pump();
+    expect(find.text('イベント名を入力してください'), findsOneWidget);
+    expect(find.text('開始日を選んでください'), findsOneWidget);
+    expect(find.text('参加費を選んでください'), findsOneWidget);
+    expect(find.text('掲載の可否を選んでください'), findsOneWidget);
+    expect(find.text('連絡先の電話番号を入力してください'), findsOneWidget);
+    expect(repo.calls, isEmpty);
   });
 
-  group('MyListingsScreen', () {
-    const prefsWithCode = <String, Object>{'lister_code': 'LISTER-AB12-CD34'};
+  testWidgets('入力 → 申請 → 完了表示。日付だけ・料金帯・時間を送り、電話番号は残らない', (tester) async {
+    final (h, repo) = await _open(tester);
 
-    testWidgets('掲載中 / 掲載期限切れを表示する', (tester) async {
-      final yesterday = DateTime.now().subtract(const Duration(days: 1));
-      final repo = FakeListerRepository()
-        ..listings = [
-          _event('e1', '朝市まつり', status: 'published'),
-          _event('e2', '終わった催し', deadline: yesterday, status: 'published'),
-        ];
-      final h = await TestHarness.create(
-        prefsValues: prefsWithCode,
-        overrides: [listerRepositoryProvider.overrideWithValue(repo)],
-      );
+    await _type(tester, 'イベント名', '朝市まつり');
+    await _type(tester, '場所', '松山城');
+    await _type(tester, '説明(短文)', '地元の朝市です');
+    await _type(tester, '時間の補足(任意)', '最終受付は11:30');
+    await _type(tester, '連絡先の電話番号(必須)', _phone);
+    await _pickStartToday(tester);
+    // 毎日同じ: 時間を追加 → 開始(10:00)→ 終了(17:00)。
+    await tester.tap(find.text('毎日同じ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('時間を追加'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('10:00〜17:00'), findsOneWidget);
+    await tester.tap(find.text('体験無料'));
+    await tester.tap(find.text('掲載しない(運営連絡用のみ)'));
+    await tester.pump();
 
-      await tester.pumpWidget(h.app(const MyListingsScreen()));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('申請する'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('朝市まつり'), findsOneWidget);
-      expect(find.text('終わった催し'), findsOneWidget);
-      expect(find.text('掲載中'), findsOneWidget);
-      expect(find.text('掲載期限切れ'), findsOneWidget);
+    expect(find.text('申請を受け付けました'), findsOneWidget);
+    final sent = repo.submitted!;
+    final draft = sent.eventDraft.toJson();
+    final today = DateTime.now();
+    expect(draft['startDate'], formatYmd(today));
+    expect(draft['startDate'], isNot(contains('T')), reason: '時刻は送らない');
+    expect(draft.containsKey('endDate'), isFalse, reason: '1日だけなら終了日は空');
+    expect(draft['priceBand'], PriceBand.free);
+    expect(draft['hours'], {
+      'mode': 'daily',
+      'slots': [
+        {'open': '10:00', 'close': '17:00'},
+      ],
     });
+    expect(draft['closedDates'], isEmpty);
+    expect(draft['hoursNote'], '最終受付は11:30');
+    expect(draft['title'], '朝市まつり');
+    expect(sent.applicantContact, _phone);
+    expect(sent.phonePublishAllowed, isFalse);
+    expect(sent.previousEventId, isNull);
+    expect(sent.eventDraft.imageKey, isNull);
 
-    testWidgets('FORBIDDEN ならコードを消して「コードが無効になりました」', (tester) async {
-      final repo = FakeListerRepository()
-        ..listingsError = const ApiException(
-          code: 'FORBIDDEN',
-          message: 'この操作はできません',
-          status: 403,
-        );
-      final h = await TestHarness.create(
-        prefsValues: prefsWithCode,
-        overrides: [listerRepositoryProvider.overrideWithValue(repo)],
-      );
-
-      await tester.pumpWidget(h.app(const MyListingsScreen()));
-      await tester.pumpAndSettle();
-
-      expect(h.container.read(listerCodeProvider), isNull);
-      expect(h.prefs.getString('lister_code'), isNull);
-      expect(find.text('コードが無効になりました'), findsOneWidget);
-      expect(h.container.read(mainTabsProvider), isNot(contains(MainTab.listings)));
+    expect(h.logsOf('submission_completed').single['payload'], {
+      'hasImage': false,
+      'phonePublishAllowed': false,
     });
+    final stored = [
+      for (final k in h.prefs.getKeys()) '$k=${h.prefs.get(k)}',
+    ].join('\n');
+    expect(stored, isNot(contains('089')));
 
-    testWidgets('編集: 変更した項目だけ送り、listing_edited を記録する', (tester) async {
-      useTallScreen(tester);
-      final repo = FakeListerRepository()
-        ..listings = [_event('e1', '朝市まつり', status: 'published')];
-      final h = await TestHarness.create(
-        prefsValues: prefsWithCode,
-        overrides: [listerRepositoryProvider.overrideWithValue(repo)],
-      );
-      await tester.pumpWidget(h.app(const MyListingsScreen()));
-      await tester.pumpAndSettle();
+    // フォームを初期化して続けて申請できる。
+    await tester.tap(find.text('続けて申請する'));
+    await tester.pumpAndSettle();
+    expect(find.text('申請する'), findsOneWidget);
+    final title = tester.widget<TextFormField>(
+      find.widgetWithText(TextFormField, 'イベント名'),
+    );
+    expect(title.controller!.text, isEmpty);
+    expect(h.logsOf('submission_started'), hasLength(2));
+  });
 
-      await tester.tap(find.byIcon(Icons.edit_outlined));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'イベント名'),
-        '朝市まつり2026',
-      );
-      await tester.tap(find.text('保存'));
-      await tester.pumpAndSettle();
+  testWidgets('時間の補足は60字まで', (tester) async {
+    await _open(tester);
+    final field = tester.widget<TextField>(
+      find.descendant(
+        of: find.widgetWithText(TextFormField, '時間の補足(任意)'),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(field.maxLength, 60);
+  });
 
-      expect(repo.updates, hasLength(1));
-      expect(repo.updates.single.eventId, 'e1');
-      expect(repo.updates.single.code, 'LISTER-AB12-CD34');
-      expect(repo.updates.single.patch.toJson(), {'title': '朝市まつり2026'});
-      expect(h.logsOf('listing_edited').single['payload'], {'eventId': 'e1'});
-      expect(find.text('掲載内容を更新しました'), findsOneWidget);
-    });
+  testWidgets('再申請: 前回の内容をコピー(日付は空)し、previousEventId を送る', (tester) async {
+    final previous = Event(
+      eventId: 'evt_old',
+      title: '親子工作教室',
+      source: EventSource.userSubmitted,
+      locationName: '松山市民会館',
+      description: '木工を体験',
+      startDate: DateTime(2026, 9, 1),
+      endDate: DateTime(2026, 11, 30),
+      priceBand: PriceBand.upTo3000,
+      hours: const EventHours.daily([TimeSlot(open: '09:00', close: '12:00')]),
+      hoursNote: '最終受付は11:00',
+    );
+    final (h, repo) = await _open(tester, resubmit: previous);
+
+    expect(find.text(ResubmitBanner.label), findsOneWidget);
+    String textOf(String label) => tester
+        .widget<TextFormField>(find.widgetWithText(TextFormField, label))
+        .controller!
+        .text;
+    expect(textOf('イベント名'), '親子工作教室');
+    expect(textOf('場所'), '松山市民会館');
+    expect(textOf('説明(短文)'), '木工を体験');
+    expect(textOf('時間の補足(任意)'), '最終受付は11:00');
+    expect(find.text('9:00〜12:00'), findsOneWidget);
+    expect(find.text('選択してください'), findsNWidgets(2), reason: '開始日・終了日は空');
+
+    await _type(tester, '連絡先の電話番号(必須)', _phone);
+    await _pickStartToday(tester);
+    await tester.tap(find.text('掲載してよい'));
+    await tester.pump();
+    await tester.tap(find.text('申請する'));
+    await tester.pumpAndSettle();
+
+    final sent = repo.submitted!;
+    expect(sent.previousEventId, 'evt_old');
+    expect(sent.eventDraft.priceBand, PriceBand.upTo3000);
+    expect(sent.eventDraft.hours.slots.single.open, '09:00');
+    expect(h.container.read(resubmitSourceProvider), isNull);
   });
 }

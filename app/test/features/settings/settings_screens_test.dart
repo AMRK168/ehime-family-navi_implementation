@@ -1,8 +1,12 @@
 import 'package:ehime_navi_app/app/main_navigation_providers.dart';
+import 'package:ehime_navi_app/core/api/api_error.dart';
+import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/storage/prefs_providers.dart';
+import 'package:ehime_navi_app/features/settings/business_link_sheet.dart';
 import 'package:ehime_navi_app/features/settings/settings_providers.dart';
 import 'package:ehime_navi_app/features/settings/settings_screen.dart';
 import 'package:ehime_navi_app/features/settings/user_attribute_screen.dart';
+import 'package:ehime_navi_app/features/settings/widgets/business_link_tile.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,11 +16,28 @@ import '../support/harness.dart';
 
 void main() {
   group('SettingsScreen', () {
-    Future<TestHarness> create({Map<String, Object> prefs = const {}}) {
+    Future<TestHarness> create({
+      Map<String, Object> prefs = const {},
+      FakeBusinessRepository? business,
+    }) {
       return TestHarness.create(
         prefsValues: prefs,
-        overrides: [appVersionProvider.overrideWith((ref) async => '1.0.0+1')],
+        overrides: [
+          appVersionProvider.overrideWith((ref) async => '1.0.0+1'),
+          businessRepositoryProvider.overrideWithValue(
+            business ?? FakeBusinessRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue('u1'),
+        ],
       );
+    }
+
+    Future<void> openLinkSheet(WidgetTester tester, String code) async {
+      await tester.tap(find.text('事業者の引き継ぎ'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), code);
+      await tester.tap(find.text('登録'));
+      await tester.pumpAndSettle();
     }
 
     testWidgets('項目の構成。個人情報・ポイント・通知の項目は無い', (tester) async {
@@ -29,7 +50,7 @@ void main() {
         'テーマ',
         'ニックネーム',
         '利用者属性',
-        '掲載者コードを登録',
+        '事業者の引き継ぎ',
         'バージョン',
         'ライセンス',
         'プライバシーポリシー',
@@ -64,25 +85,75 @@ void main() {
       expect(h.container.read(nicknameProvider), 'たろう');
     });
 
-    testWidgets('掲載者コードは確認ダイアログのあと削除できる', (tester) async {
+    testWidgets('引き継ぎ: 正規化して redeem → 掲載管理タブへ → business_linked → SnackBar', (tester) async {
       useTallScreen(tester);
-      final h = await create(prefs: {'lister_code': 'LISTER-AB12-CD34'});
+      final business = FakeBusinessRepository();
+      final h = await create(business: business);
+      h.container.listen(mainTabsProvider, (_, _) {});
       await tester.pumpWidget(h.app(const SettingsScreen()));
       await tester.pumpAndSettle();
-      expect(find.text('LISTER-AB12-CD34'), findsNothing, reason: '全体は表示しない');
-
-      await tester.tap(find.byIcon(Icons.delete_outline));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('キャンセル'));
-      await tester.pumpAndSettle();
-      expect(h.container.read(listerCodeProvider), isNotNull);
-
-      await tester.tap(find.byIcon(Icons.delete_outline));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('削除する'));
-      await tester.pumpAndSettle();
-      expect(h.container.read(listerCodeProvider), isNull);
+      expect(find.text(BusinessLinkTile.linkedText), findsNothing);
       expect(h.container.read(mainTabsProvider), isNot(contains(MainTab.listings)));
+
+      await openLinkSheet(tester, '  link-ab12-cd34 ');
+
+      expect(business.redeemed, ['LINK-AB12-CD34']);
+      expect(h.container.read(mainTabsProvider), contains(MainTab.listings));
+      expect(h.container.read(selectedTabProvider), MainTab.listings);
+      expect(find.text('掲載管理が使えるようになりました'), findsOneWidget);
+      expect(find.byType(BusinessLinkSheet), findsNothing);
+      expect(h.logsOf('business_linked'), hasLength(1));
+      expect(find.text(BusinessLinkTile.linkedText), findsOneWidget);
+    });
+
+    testWidgets('引き継ぎ: 404 は「コードが見つからないか、期限が切れています」', (tester) async {
+      useTallScreen(tester);
+      final business = FakeBusinessRepository()
+        ..redeemError = const ApiException(
+          code: 'NOT_FOUND',
+          message: '見つかりませんでした',
+          status: 404,
+        );
+      final h = await create(business: business);
+      await tester.pumpWidget(h.app(const SettingsScreen()));
+      await tester.pumpAndSettle();
+
+      await openLinkSheet(tester, 'LINK-ZZZZ-ZZZZ');
+
+      expect(find.text('コードが見つからないか、期限が切れています'), findsOneWidget);
+      expect(h.container.read(selectedTabProvider), MainTab.home);
+      expect(h.logsOf('business_linked'), isEmpty);
+    });
+
+    testWidgets('引き継ぎ: 429 はサーバーの文言。形式違いは API を呼ばない', (tester) async {
+      useTallScreen(tester);
+      const limited = '入力の失敗が続いたため、しばらくしてからお試しください';
+      final business = FakeBusinessRepository()
+        ..redeemError = const ApiException(
+          code: 'RATE_LIMITED',
+          message: limited,
+          status: 429,
+        );
+      final h = await create(business: business);
+      await tester.pumpWidget(h.app(const SettingsScreen()));
+      await tester.pumpAndSettle();
+
+      await openLinkSheet(tester, 'LINK-AAAA-BBBB');
+      expect(find.text(limited), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'hello');
+      await tester.tap(find.text('登録'));
+      await tester.pumpAndSettle();
+      expect(business.redeemed, ['LINK-AAAA-BBBB']);
+      expect(find.textContaining('コードの形式を確認してください'), findsOneWidget);
+    });
+
+    testWidgets('事業者の端末なら「この端末は事業者として登録されています」', (tester) async {
+      useTallScreen(tester);
+      final h = await create(business: FakeBusinessRepository(isBusiness: true));
+      await tester.pumpWidget(h.app(const SettingsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text(BusinessLinkTile.linkedText), findsOneWidget);
     });
 
     testWidgets('プライバシーポリシーはドラフトと明記する', (tester) async {
@@ -98,7 +169,7 @@ void main() {
 
     testWidgets('データリセットは確認ダイアログを出す(キャンセルで何も消えない)', (tester) async {
       useTallScreen(tester);
-      final h = await create(prefs: {'lister_code': 'LISTER-AB12-CD34'});
+      final h = await create(prefs: {'nickname': 'たろう'});
       await tester.pumpWidget(h.app(const SettingsScreen()));
       await tester.pumpAndSettle();
 
@@ -107,7 +178,8 @@ void main() {
       expect(find.text('データをリセットしますか?'), findsOneWidget);
       await tester.tap(find.text('キャンセル'));
       await tester.pumpAndSettle();
-      expect(h.container.read(listerCodeProvider), isNotNull);
+      expect(h.prefs.getString('nickname'), 'たろう');
+      expect(h.container.read(nicknameProvider), 'たろう');
     });
   });
 

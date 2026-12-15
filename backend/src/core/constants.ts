@@ -34,7 +34,7 @@ export const LOG_EVENT_TYPES = [
   'app_open', 'screen_view', 'event_impression', 'event_tap', 'event_detail_view',
   'search_performed', 'reservation_created', 'reservation_cancelled',
   'visit_recorded', 'visit_cancelled', 'schedule_opened',
-  'submission_started', 'submission_completed', 'lister_code_registered',
+  'submission_started', 'submission_completed', 'business_linked',
   'listing_edited', 'attribute_set', 'locked_page_view', 'alt_app_launch', 'event_shared',
 ] as const;
 
@@ -47,5 +47,12 @@ export const SOURCE_PRIORITIES = ['top', 'high', 'standard', 'low'] as const;
 
 export const SUBMISSION_STATUSES = ['received', 'approved', 'rejected', 'published'] as const;
 
-export const LISTER_CODE_HEADER = 'x-lister-code';
 export const ADMIN_KEY_HEADER = 'x-admin-key';
+
+/** 引き継ぎコードの有効期間(72時間)。 */
+export const BUSINESS_LINK_TTL_HOURS = 72;
+/** 引き継ぎコードの入力に失敗できる回数と、その数え方の期間。超えたら期間が過ぎるまで受け付けない。 */
+export const BUSINESS_LINK_MAX_FAILURES = 5;
+export const BUSINESS_LINK_FAILURE_WINDOW_MINUTES = 60;
+/** 事業者のメンバーがこの日数アプリを使わなければ、権限を外す(business_listing_spec_v2.md 4.5)。 */
+export const BUSINESS_INACTIVE_DAYS = 365;

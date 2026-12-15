@@ -17,11 +17,11 @@ export interface FunctionsProps {
   userPoolClient: cognito.IUserPoolClient;
 }
 
-/** collect 関数が読み書きするテーブル(backend/src/collector/collect.ts)。 */
-const COLLECT_TABLES: readonly TableKey[] = ['events', 'sourceSites', 'collectionRuns'];
+/** collect 関数が読み書きするテーブル(backend/src/collector/collect.ts。事業者の権限の失効も collect の後に行う)。 */
+const COLLECT_TABLES: readonly TableKey[] = ['events', 'sourceSites', 'collectionRuns', 'businesses', 'guests'];
 const ALL_TABLES: readonly TableKey[] = [
   'guests', 'events', 'reservations', 'visits', 'submissions',
-  'listerCodes', 'attributes', 'logs', 'sourceSites', 'collectionRuns',
+  'businesses', 'businessLinks', 'listingRequests', 'attributes', 'logs', 'sourceSites', 'collectionRuns',
 ];
 
 /**
@@ -71,6 +71,8 @@ export class BackendFunctions extends Construct {
         SENDER_EMAIL: config.senderEmail,
         ADMIN_API_KEY: config.adminApiKey,
         STAGE_PREFIX: STAGE_NAME,
+        // 利用者の掲載の掲載期間(承認日からの日数。実証実験の間は90日)。
+        LISTING_MAX_DAYS: String(config.listingMaxDays),
         ...geocodeEnv(config),
       },
     });

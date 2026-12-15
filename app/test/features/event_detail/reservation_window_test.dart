@@ -1,5 +1,6 @@
 import 'package:ehime_navi_app/features/event_detail/reservation_window.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Event _event({DateTime? start, DateTime? end, DateTime? deadline}) => Event(
@@ -78,6 +79,66 @@ void main() {
       now,
     );
     expect(w.isAvailable, isFalse);
+  });
+
+  group('開催日だけ選べる', () {
+    // 2026-11-10 は火曜。
+    Event scheduled({EventHours? hours, List<DateTime> closed = const []}) =>
+        Event(
+          eventId: 'e1',
+          title: 't',
+          source: EventSource.userSubmitted,
+          startDate: DateTime(2026, 11, 9),
+          endDate: DateTime(2026, 11, 22),
+          hours: hours ?? const EventHours.unknown(),
+          closedDates: closed,
+        );
+
+    const ten = [TimeSlot(open: '10:00', close: '17:00')];
+    EventHours weekly({required Set<String> closedDays}) => EventHours.weekly({
+      for (final k in EventHours.weekdayKeys)
+        k: closedDays.contains(k) ? const <TimeSlot>[] : ten,
+    });
+
+    test('今日がお休みなら、最初の開催日から始まる', () {
+      final w = ReservationWindow.of(
+        scheduled(closed: [DateTime(2026, 11, 10), DateTime(2026, 11, 11)]),
+        now,
+      );
+      expect(w.isAvailable, isTrue);
+      expect(w.first, DateTime(2026, 11, 12));
+      expect(w.last, DateTime(2026, 11, 22));
+      expect(w.isSelectable(DateTime(2026, 11, 11)), isFalse, reason: 'お休みの日');
+      expect(w.isSelectable(DateTime(2026, 11, 12)), isTrue);
+      expect(w.isSelectable(DateTime(2026, 11, 23)), isFalse, reason: '期間の外');
+    });
+
+    test('曜日ごとの定休日は選べない', () {
+      final w = ReservationWindow.of(
+        scheduled(hours: weekly(closedDays: {'tue', 'wed'})),
+        now,
+      );
+      expect(w.first, DateTime(2026, 11, 12), reason: '火・水が定休日なので木曜から');
+      expect(w.isSelectable(DateTime(2026, 11, 17)), isFalse, reason: '火曜');
+      expect(w.isSelectable(DateTime(2026, 11, 16)), isTrue, reason: '月曜');
+    });
+
+    test('予約できる開催日が無ければ予約できない', () {
+      final w = ReservationWindow.of(
+        Event(
+          eventId: 'e1',
+          title: 't',
+          source: EventSource.userSubmitted,
+          startDate: DateTime(2026, 11, 10),
+          endDate: DateTime(2026, 11, 11),
+          closedDates: [DateTime(2026, 11, 10), DateTime(2026, 11, 11)],
+        ),
+        now,
+      );
+      expect(w.isAvailable, isFalse);
+      expect(w.unavailableReason, '予約できる開催日がありません');
+      expect(w.isSelectable(DateTime(2026, 11, 10)), isFalse);
+    });
   });
 
   test('当日開催の最終日は今日だけ選べる', () {

@@ -1,5 +1,7 @@
 import { CHILD_AGE_BANDS, MUNICIPALITIES, MUNICIPALITY_NAMES } from './constants.js';
 import { daysBetween, eventSpan, jstDateOf } from './dates.js';
+import { PRICE_POINTS } from './price.js';
+import { nextOpenDay } from './schedule.js';
 import type { EventRecord, Reservation, UserAttributes, Visit } from './types.js';
 
 // おすすめのスコアリング(requirements.md D5・15章)。外部のAIは使わない、説明できるルールと集計だけの純粋関数。
@@ -8,7 +10,7 @@ import type { EventRecord, Reservation, UserAttributes, Visit } from './types.js
 // また利用者の属性・参加履歴を外部サービスに送らずに済む。意味の近さ(埋め込み)を足す場合も、
 // この計算にスコアを1項目足す形にできる。重みは実験開始時点の暫定値で、ファネル(Q2)を見て見直す。
 
-/** 満点100の内訳。 */
+/** 満点100の内訳。このほかに料金の補助点(最大5点。price.ts の PRICE_POINTS)を足す。 */
 export const WEIGHTS = {
   proximity: 25, // 開催日の近さ
   completeness: 10, // 情報の完全度
@@ -202,10 +204,12 @@ export function scoreEvent(e: EventRecord, today: string, profile: Profile, affi
   // 開催日の近さ(今日・開催中は満点、以降は10日ごとに半減)。
   // ただし、すでに始まっていて開催期間が1週間を超えるもの(長期の展示など)は4割にする。
   // 満点のままだと、何か月も続く展示が近日の催しより常に上に並び、終わったイベントを勧めているように見えた(2026-12-01 の指摘)。
+  // 近さは「次の開催日」で測る(今日がお休みなら、次に開いている日。business_listing_spec_v2.md 3.4)。
   const span = eventSpan(e.startDate, e.endDate);
-  if (span) {
+  const next = span ? nextOpenDay(e, today) : null;
+  if (span && next) {
     const started = span.start <= today;
-    const daysUntil = started ? 0 : daysBetween(today, span.start);
+    const daysUntil = daysBetween(today, next);
     const longRunning = started && daysBetween(span.start, span.end) > LONG_RUNNING_DAYS;
     const p = WEIGHTS.proximity * 0.5 ** (daysUntil / PROXIMITY_HALF_LIFE_DAYS) * (longRunning ? LONG_RUNNING_FACTOR : 1);
     score += p;
@@ -213,6 +217,8 @@ export function scoreEvent(e: EventRecord, today: string, profile: Profile, affi
   }
   score += e.completeness === 'full' ? WEIGHTS.completeness : PARTIAL_COMPLETENESS_SCORE;
   if (e.source === 'user_submitted') score += WEIGHTS.userSubmitted;
+  // 料金(補助。利用者には見せず、理由にも出さない)。最大でも興味カテゴリの一致の3分の1(price.ts)。
+  score += PRICE_POINTS[e.priceBand ?? 'unknown'];
 
   // 興味カテゴリ: カテゴリが一致なら満点、近いテーマなら6割。
   if (profile.interests.length > 0) {

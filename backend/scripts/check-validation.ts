@@ -19,6 +19,9 @@ import { isPathAllowed, parseRobots } from '../src/collector/robots.js';
 import type { CollectServices } from '../src/collector/services.js';
 import { dedupeKey, validateAll, validateExtracted } from '../src/collector/validate.js';
 import { createPageFetcher } from '../src/collector/fetchPage.js';
+import { isOpenDay, nextOpenDay, parseClosedDates, parseHours } from '../src/core/schedule.js';
+import { normalizeLegacyDraft } from '../src/core/handlers/admin.js';
+import type { EventDraft } from '../src/core/types.js';
 import { runApproveGeocodeChecks } from './approveGeocodeChecks.js';
 import { sanitizePayload } from '../src/core/sanitize.js';
 import type { SourceSite } from '../src/core/types.js';
@@ -182,6 +185,30 @@ await check('robots.txt: Disallow/Allow/ワイルドカード/$、専用グル�
   assert.equal(isPathAllowed(own, '/private/a'), true);
   assert.equal(isPathAllowed(parseRobots('User-agent: *\nDisallow: /\n', 'EventCollector'), '/x'), false);
 });
+await check('開催日: 期間内・定休日(曜日ごと)・お休みの日で判定し、次の開催日を返す', () => {
+  // 2026-12-07 は月曜。月曜定休、12/9(水)は臨時のお休み。
+  const slot = [{ open: '10:00', close: '17:00' }];
+  const e = { startDate: '2026-12-06', endDate: '2026-12-13', closedDates: ['2026-12-09'],
+    hours: { mode: 'weekly' as const, days: { sun: slot, mon: [], tue: slot, wed: slot, thu: slot, fri: slot, sat: slot } } };
+  assert.equal(isOpenDay(e, '2026-12-06'), true);
+  assert.equal(isOpenDay(e, '2026-12-07'), false, '月曜定休');
+  assert.equal(isOpenDay(e, '2026-12-09'), false, 'お休みの日');
+  assert.equal(isOpenDay(e, '2026-12-14'), false, '期間外');
+  assert.equal(nextOpenDay(e, '2026-12-07'), '2026-12-08');
+  assert.equal(nextOpenDay(e, '2026-12-09'), '2026-12-10');
+  assert.equal(nextOpenDay(e, '2026-12-14'), null);
+  assert.equal(nextOpenDay({ ...e, closedDates: ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'] }, '2026-12-07'), null, 'お休みで開催日が無い');
+  assert.equal(isOpenDay({ startDate: '2026-12-06', endDate: '2026-12-06' }, '2026-12-06'), true, '時間未定は期間内なら開催日');
+  assert.throws(() => parseHours({ mode: 'daily', slots: [{ open: '10:00', close: '09:00' }] }));
+  assert.deepEqual(parseClosedDates(['2026-12-09', '2026-12-08', '2026-12-09'], '2026-12-06', '2026-12-13'), ['2026-12-08', '2026-12-09']);
+});
+await check('旧い申請画面の申請(日時・料金なし)は、日付と「毎日同じ時間」・料金不明に直して承認できる', () => {
+  const legacy = { title: 't', startDate: '2026-12-10T01:00:00.000Z', endDate: '2026-12-12T06:30:00.000Z', locationName: 'l', description: 'd', imageKey: null } as unknown as EventDraft;
+  const d = normalizeLegacyDraft(legacy);
+  assert.deepEqual([d.startDate, d.endDate, d.priceBand, d.hours, d.closedDates], ['2026-12-10', '2026-12-12', 'unknown', { mode: 'daily', slots: [{ open: '10:00', close: '15:30' }] }, []]);
+  const sameTime = normalizeLegacyDraft({ ...legacy, endDate: '2026-12-10T01:00:00.000Z' } as EventDraft);
+  assert.deepEqual([sameTime.endDate, sameTime.hours.mode], ['2026-12-10', 'unknown'], '終了=開始(旧画面で終了を空欄)なら時間未定');
+});
 await check('ページ取得: 本文の受信中の時間切れは「取得の失敗」(fetch)として返す', async () => {
   // 実例(2026-12-03): 宇和島市で本文の受信中に時間切れになり、段階が「保存の失敗」(save)と誤って記録された。
   const slowBody = (async (input: string | URL | Request) => {
@@ -332,12 +359,12 @@ await check('Lambda: HTTP API v2 イベント → ApiRequest(ステージ除去�
   const req = toApiRequest({
     rawPath: '/prod/events/recommend',
     queryStringParameters: { limit: '3' },
-    headers: { 'X-Lister-Code': 'LISTER-AAAA-BBBB' },
+    headers: { 'X-Admin-Key': 'KEY-AAAA' },
     body: Buffer.from('{"a":1}').toString('base64'),
     isBase64Encoded: true,
     requestContext: { requestId: 'r1', stage: 'prod', http: { method: 'get' }, authorizer: { jwt: { claims: { sub: 'sub-123' } } } },
   }, 'prod');
-  assert.deepEqual([req.method, req.path, req.userId, req.headers['x-lister-code'], req.body, req.query.limit], ['GET', '/events/recommend', 'sub-123', 'LISTER-AAAA-BBBB', '{"a":1}', '3']);
+  assert.deepEqual([req.method, req.path, req.userId, req.headers['x-admin-key'], req.body, req.query.limit], ['GET', '/events/recommend', 'sub-123', 'KEY-AAAA', '{"a":1}', '3']);
   assert.equal(stripStage('/events', 'prod', '$default'), '/events');
   assert.equal(stripStage('/stg/events', '', 'stg'), '/events');
   assert.equal(stripStage('/prod', 'prod', undefined), '/');
@@ -355,7 +382,7 @@ await check('POST /submissions: メール送信が失敗しても申請は保存
     const session = await rt.auth.issueGuest();
     const res = await handle({
       method: 'POST', path: '/submissions', query: {}, headers: {}, userId: session.userId,
-      body: JSON.stringify({ eventDraft: { title: 't', startDate: '2026-12-01', locationName: 'l', description: 'd' }, applicantContact: '090-1111-2222', phonePublishAllowed: false }),
+      body: JSON.stringify({ eventDraft: { title: 't', startDate: '2026-12-01', locationName: 'l', description: 'd', priceBand: 'free' }, applicantContact: '090-1111-2222', phonePublishAllowed: false }),
     }, deps);
     assert.equal(res.status, 201);
     assert.equal((await deps.tables.submissions.scan()).length, 1);

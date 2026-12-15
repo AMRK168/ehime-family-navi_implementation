@@ -1,4 +1,6 @@
 import '../core/util/date_codec.dart';
+import 'event_schedule.dart';
+import 'price_band.dart';
 
 /// `Event.source` の値。
 abstract final class EventSource {
@@ -34,6 +36,13 @@ class Event {
     this.municipality,
     this.submissionStatus,
     this.recommendReasons = const [],
+    this.priceBand = PriceBand.unknown,
+    this.hours = const EventHours.unknown(),
+    this.closedDates = const [],
+    this.hoursNote,
+    this.approvedAt,
+    this.expiresAt,
+    this.expired = false,
   });
 
   final String eventId;
@@ -43,7 +52,8 @@ class Event {
   final double? latitude;
   final double? longitude;
 
-  /// UTC。表示時に `toLocal()` する(`format/date_format.dart` が行う)。
+  /// 開催期間。API は日付だけ(`YYYY-MM-DD`。ローカル日付の0時になる)で返す。
+  /// 時刻つきの古いデータは UTC で、表示時に `toLocal()` する(`format/date_format.dart` が行う)。
   final DateTime? startDate;
   final DateTime? endDate;
 
@@ -77,14 +87,36 @@ class Event {
   /// 市町の識別子(例: `matsuyama`)。サーバーが場所や収集元から決める。分からなければ null。
   final String? municipality;
 
-  /// `/my-listings` のみ入る(`pending` `approved` `published` など)。
+  /// `/my-listings` のみ入る(`published` / `withdrawn`)。
   final String? submissionStatus;
 
   /// /events/recommend のみ入る、おすすめの理由(最大2つ。例: 「お子さまの年齢に合いそう」)。
   final List<String> recommendReasons;
 
+  /// 料金帯([PriceBand])。AI収集は常に `unknown`。
+  final String priceBand;
+
+  /// 開催時間。AI収集は常に unknown。
+  final EventHours hours;
+
+  /// 期間内のお休みの日(ローカル日付の0時)。
+  final List<DateTime> closedDates;
+
+  /// 時間の補足(60字以内。例: 最終受付は15:30)。
+  final String? hoursNote;
+
+  /// 承認日時(`/my-listings` のみ)。
+  final DateTime? approvedAt;
+
+  /// 掲載の最終日(承認日 + 90日。`/my-listings` のみ。日付のみ)。
+  final DateTime? expiresAt;
+
+  /// 掲載期間を過ぎたか(`/my-listings` のみ)。
+  final bool expired;
+
   bool get isAiCollected => source == EventSource.aiCollected;
   bool get isPartial => completeness == 'partial';
+  bool get isWithdrawn => submissionStatus == 'withdrawn';
 
   factory Event.fromJson(Map<String, dynamic> json) => Event(
     eventId: json['eventId'] as String,
@@ -116,6 +148,16 @@ class Event {
       for (final r in (json['recommendReasons'] as List<dynamic>? ?? const []))
         r as String,
     ],
+    priceBand: json['priceBand'] as String? ?? PriceBand.unknown,
+    hours: EventHours.fromJson(json['hours']),
+    closedDates: [
+      for (final d in (json['closedDates'] as List<dynamic>? ?? const []))
+        ?parseDateTime(d),
+    ],
+    hoursNote: json['hoursNote'] as String?,
+    approvedAt: parseDateTime(json['approvedAt']),
+    expiresAt: parseDateTime(json['expiresAt']),
+    expired: json['expired'] as bool? ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -147,5 +189,12 @@ class Event {
     'municipality': municipality,
     'submissionStatus': submissionStatus,
     if (recommendReasons.isNotEmpty) 'recommendReasons': recommendReasons,
+    'priceBand': priceBand,
+    'hours': hours.toJson(),
+    'closedDates': [for (final d in closedDates) formatYmd(d)],
+    'hoursNote': hoursNote,
+    'approvedAt': toApiDateTime(approvedAt),
+    'expiresAt': expiresAt == null ? null : formatYmd(expiresAt!),
+    'expired': expired,
   };
 }

@@ -8,6 +8,7 @@ import '../../../core/analytics/impression_tracker.dart';
 import '../../../models/event.dart';
 import '../../common/format/date_format.dart';
 import '../../common/widgets/ai_collected_badge.dart';
+import '../../common/widgets/closed_today_label.dart';
 import '../../common/widgets/date_badge.dart';
 
 /// オススメ新着の横スクロール用カード(丸い日付バッジ + タイトル + 場所)。
@@ -57,7 +58,11 @@ class RecommendCard extends ConsumerWidget {
                       size: RecommendCard.badgeSize,
                     ),
                     const Spacer(),
-                    if (event.isAiCollected) const AiCollectedBadge(),
+                    ClosedTodayLabel(event: event),
+                    if (event.isAiCollected) ...[
+                      const SizedBox(width: 4),
+                      const AiCollectedBadge(),
+                    ],
                   ],
                 ),
                 const SizedBox(height: RecommendCard.gap),

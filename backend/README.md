@@ -39,6 +39,7 @@ npm run dev          # http://localhost:3000
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | イベント収集(モデル既定 `gemini-3.5-flash-lite`) |
 | `GOOGLE_GEOCODING_API_KEY` / `GEOCODE_MAX_PER_RUN` | 場所名から座標を探す Google Geocoding API のキー(**サーバー用**。ブラウザ用の Maps キーとは別)/ 1回の実行での問い合わせ上限(既定100)。キーが無ければ国土地理院だけで探す |
 | `STAGE_PREFIX` | API Gateway のステージ名(`/prod` などの接頭辞を除去) |
+| `LISTING_MAX_DAYS` | 利用者の掲載の掲載期間(承認日からの日数。既定90)。承認で `expiresAt` = 承認日 + この日数 |
 | `PORT` / `LOCAL_DATA_DIR` / `LOCAL_TOKEN_SECRET` | ローカル専用。シークレット未設定なら `.local-data/token-secret` に1度だけ生成して再利用 |
 
 ## AWS 側で必要な設定(infra 向け)
@@ -53,7 +54,9 @@ npm run dev          # http://localhost:3000
   | reservations | userId | reservationId |
   | visits | userId | visitId |
   | submissions | submissionId | |
-  | listerCodes | code | |
+  | businesses | businessId | |
+  | businessLinks | code | |
+  | listingRequests | requestId | |
   | attributes | userId | |
   | logs | logId | |
   | sourceSites | siteId | |
@@ -65,7 +68,7 @@ npm run dev          # http://localhost:3000
 
 ## エンドポイント
 
-認証欄: ○ = `Authorization: Bearer` 必須(無ければ 401)、admin = `X-Admin-Key`(不一致は 403)。
+認証欄: ○ = `Authorization: Bearer` 必須(無ければ 401)、○(事業者) = さらに事業者のメンバーであること(違えば 403。他の事業者・AI収集・存在しないイベントはどれも同じ 404。判定はゲストIDだけ、`src/core/businessAuth.ts`)、admin = `X-Admin-Key`(不一致は 403)。事業者まわりの仕様は [`../docs/specs/business_listing_spec_v2.md`](../docs/specs/business_listing_spec_v2.md)。掲載者コード(`/lister-codes/verify`・`PUT /my-listings/{eventId}`・`X-Lister-Code`)は 2026-12-03 に廃止。
 
 | メソッド | パス | 認証 | 内容 |
 |---|---|---|---|
@@ -79,14 +82,24 @@ npm run dev          # http://localhost:3000
 | GET/POST | `/visits` | ○ | 本人の来訪記録 / 登録(同一イベントは既存を 200 で返す) |
 | DELETE | `/visits/{id}` | ○ | 取消 |
 | POST | `/submissions` | ○ | 掲載申請(保存 + 運営へメール) |
-| POST | `/lister-codes/verify` | ○ | 掲載者コード検証 |
-| GET | `/my-listings` | ○ + `X-Lister-Code` | 自分の掲載 |
-| PUT | `/my-listings/{eventId}` | ○ + `X-Lister-Code` | 編集(title/startDate/endDate/locationName/description のみ) |
+| GET | `/me/business` | ○ | この端末(ゲスト)が事業者のメンバーか(`isBusiness`) |
+| POST | `/business-links/redeem` | ○ | 引き継ぎコード(`LINK-XXXX-XXXX`)の入力。無効は 404、60分に5回失敗で 429 |
+| GET | `/my-listings` | ○(事業者) | 自分の事業者の掲載(`submissionStatus` / `approvedAt` / `expiresAt` / `expired` つき) |
+| PUT | `/my-listings/{eventId}/schedule` | ○(事業者) | 日程の変更(`startDate endDate hours closedDates` のみ。期間は縮めるだけ。すぐ反映) |
+| POST | `/my-listings/{eventId}/withdraw` | ○(事業者) | 取り下げ(すぐ非公開。運営へメール) |
+| POST | `/my-listings/{eventId}/requests` | ○(事業者) | 運営への連絡(`type` = `change` / `consult`。運営へメール) |
+| GET | `/my-listings/requests` | ○(事業者) | 送った連絡の一覧(`eventId` で絞り込み可) |
 | POST | `/uploads/presign` | ○ | 画像アップロードURL |
 | PUT | `/attributes` | ○ | 匿名属性(選択式のみ) |
 | POST | `/logs` | ○ | 行動ログ(最大50件、202) |
 | GET | `/admin/submissions?status=` | admin | 申請一覧(連絡先を含む) |
-| POST | `/admin/submissions/{id}/approve` | admin | 承認 + イベント公開 + コード発行 |
+| POST | `/admin/submissions/{id}/approve` | admin | 承認 + イベント公開 + 申請したゲストに事業者の権限(任意で `businessId` / `businessName` / 座標) |
+| GET | `/admin/businesses` | admin | 事業者一覧(連絡先・メンバー・イベントID) |
+| POST | `/admin/businesses/{id}/link-codes` | admin | 引き継ぎコードの発行(72時間・1回限り) |
+| DELETE | `/admin/businesses/{id}/members/{userId}` | admin | メンバーを外す |
+| POST | `/admin/businesses/{id}/revoke` | admin | 事業者の停止(メンバーを空にする。掲載データは残す) |
+| GET | `/admin/requests?status=` | admin | 掲載者からの連絡(`open / applied / rejected / answered`) |
+| POST | `/admin/requests/{id}/approve` / `reject` | admin | 変更の反映(相談は回答済み)/ 見送り。任意で `note` |
 | GET/POST | `/admin/source-sites` | admin | 収集元サイト一覧 / 追加 |
 | PUT/DELETE | `/admin/source-sites/{siteId}` | admin | 更新 / 削除 |
 | PUT | `/_local/upload/{imageKey}` | - | ローカル専用(presign の代替) |
@@ -102,7 +115,9 @@ npm run dev          # http://localhost:3000
 | 片方だけ / 数値でない / 愛媛県の範囲外(lat 32.9〜34.4, lng 132.0〜133.7) | 400 `VALIDATION_ERROR`。申請は `received` のまま、イベントも作られない |
 | 両方なし(ボディ省略可) | `locationName` を Google Geocoding(キーが無ければ国土地理院)で引く。見つからない・範囲外・通信エラーでも承認は成功し、座標は null(警告ログのみ) |
 
-レスポンスの `data` に `latitude` / `longitude`(採用値、無ければ null)を含む。承認後の座標の変更手段は無い(`PUT /my-listings` は座標を受け付けない)。
+レスポンスの `data` に `latitude` / `longitude`(採用値、無ければ null)を含む。承認後の座標の変更手段は無い(掲載者の API は座標を受け付けない)。
+
+ボディではほかに、任意で `businessId`(既存の事業者に追加)/ `businessName`(新しい事業者の名前)を渡せる。どちらも無く、申請したゲストがすでに事業者のメンバーなら、その事業者にする。`expiresAt` は承認日 + `LISTING_MAX_DAYS`。終了日が超えていれば縮め(`endDateClamped: true`)、開始日が超えていれば 400。旧い申請画面の申請(日時あり・料金なし)は、承認のときに日付・毎日同じ時間・料金帯 `unknown` に直す。応答には `businessId` / `businessCreated` / `expiresAt` / `endDate` / `endDateClamped` も含む。
 
 実装は `Deps.geocoder`(`ports/geocoder.ts`)経由で、`core` は外部HTTPを呼ばない。ローカル・Lambda とも `adapters/geocoderFromEnv.ts` が `collector/geocode.ts` を注入する。環境変数 `GEOCODE_DISABLED=1`(または `true`)で常に null を返し、外部通信しない(`npm run smoke` 用。収集側 `collect-local` には効かない)。
 
@@ -111,8 +126,10 @@ npm run dev          # http://localhost:3000
 - `POST /uploads/presign` は任意の `contentLength`(1〜5MB)を受け付け、渡されたときだけ署名条件に含める。S3 の署名付き PUT は「この長さちょうど」しか縛れず、上限だけを署名条件にできないため。省略時はサイズを縛れない。
 - AWS 環境の `userId` は Cognito の `sub`(`usr_` 接頭辞なし)。ローカルは `usr_` + 乱数。
 - カテゴリは `src/core/constants.ts` の `CATEGORIES`(収集側の `eventType` と共通)。`interestCategories` はこの一覧のみ許可。子の年齢帯は `0-3 / 4-6 / 7-12 / 13-18`。いずれも仕様書に一覧が無いため決めた値。
-- 承認(approve)は常にコードを発行し、リクエストの `issueCode` は参照しない。イベントの `category` は `other`。緯度経度は次節のとおり。
-- `POST /admin/source-sites` の `enabled` 既定は true。`PUT /my-listings` は編集可能項目以外を無視する(エラーにしない)。
+- 承認(approve)のイベントの `category` は `other`。緯度経度は「approve の任意パラメータ」のとおり(2026-12-03 にコードの発行は廃止)。
+- `POST /admin/source-sites` の `enabled` 既定は true。`PUT /my-listings/{eventId}/schedule` は日程以外の項目を受け取ると 409 で、何も変えない(料金などは変更の申請)。
+- 事業者のメンバーが送ったログには `isBusiness: true` を付けて保存する(実証実験の集計から外す)。
+- 収集の最後に `businessSweep` が走り、365日使われていない事業者の権限を外して連絡先を消す(掲載データは残す)。
 - `GET /reservations` は `active` のみ返す。開催日(`startDate`)が未定のイベントは予約不可(400)。
 - 予約の重複判定は読み取り後の書き込みで、DynamoDB の条件付き書き込みは使っていない。同一ユーザーが同時に同じ予約を送ると、まれに二重に入る。
 - ローカルの `ConsoleMailer` は連絡先電話番号の行を伏せて出力する(AWS の SES メールには含む)。

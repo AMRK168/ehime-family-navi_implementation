@@ -46,10 +46,13 @@ class ApiException implements Exception {
       error is ApiException ? error.message : defaultMessage('INTERNAL_ERROR');
 
   /// サーバーの `error.message` を優先するコード(入力内容に即した文言が来るもの)。
+  /// `RATE_LIMITED` は引き継ぎコードの入力の失敗が続いたときの案内(サーバーの文言)を出すため。
+  /// 本文に `error.message` が無い 429(API Gateway の制限など)は既定の文言になる。
   static const _serverMessageCodes = {
     'VALIDATION_ERROR',
     'CONFLICT',
     duplicateReservation,
+    'RATE_LIMITED',
   };
 
   factory ApiException.fromDio(DioException e) {

@@ -1,7 +1,8 @@
-# 事業者アカウントと掲載情報の拡張 — 仕様(案)
+# 事業者アカウントと掲載情報の拡張 — 仕様
 
-> 作成日: 2026-12-03 / 状態: **案**(プロジェクトオーナーと打ち合わせ中。実装前)
-> 決まった事項は、実装時に `requirements.md` 10章と各仕様書(`api_contract_v2.md`・`screen_spec_v2.md`・`backend_spec_v2.md`・`measurement_spec_v2.md`)に反映する。反映するまでは、この文書が各仕様書より優先する。
+> 作成日: 2026-12-03 / 状態: **確定・実装済み**(2026-12-03)
+> 未確定だった U1〜U5(10章)は、2026-12-03 にプロジェクトオーナーが既定案のとおり決定した。
+> 内容は `requirements.md`(3章・5.1・6章・10章 No.36〜43)と各仕様書(`api_contract_v2.md`・`screen_spec_v2.md`・`backend_spec_v2.md`・`measurement_spec_v2.md`)に反映した。各仕様書の詳細はこの文書を参照している。
 
 ## 0. 背景
 
@@ -31,7 +32,7 @@
 | B11 | 権限の失効 | 事業者アカウントのアプリ利用が1年間無ければ、権限を削除する。掲載イベントのデータは残す(4.5) | 2026-12-03 |
 | B12 | 既存データ | 公開前のため、掲載者コード・利用者の掲載は0件。移行は不要 | 2026-12-03 |
 
-未確定の事項は 10章にまとめる。そこで「仮」と書いた内容は、決まるまでの既定案。
+未確定だった事項(U1〜U5)は 10章にまとめた。2026-12-03 に、すべて既定案のとおり決定した。
 
 ## 2. 料金
 
@@ -71,7 +72,7 @@
 
 - 最大の5点は、興味カテゴリの一致(15点)の3分の1。行きたいジャンルが決まっている利用者には、多少高くてもジャンルの合うものが上に来る。
 - おすすめの理由(画面に出す2つ)には入れない。
-- 点数の具体値は実装時に調整し、`requirements.md` 10章に記録する。
+- 点数は `backend/src/core/price.ts` の `PRICE_POINTS`。`requirements.md` 10章 No.36 に記録した。
 
 ## 3. 開催日程(開催期間・時間・お休み)
 
@@ -90,7 +91,7 @@
 - `{ "mode": "daily", "slots": [{ "open": "10:00", "close": "17:00" }] }`: 毎日同じ時間。
 - `{ "mode": "weekly", "days": { "mon": [], "tue": [{ "open": "10:00", "close": "17:00" }], … } }`: 曜日ごと。空の配列はその曜日が定休日。
 
-`slots` は1日に2つまで(仮。10章)。`open` < `close`、2つの時間帯は重ならない。日をまたぐ時間は扱わない。
+`slots` は1日に2つまで(U3)。`open` < `close`、2つの時間帯は重ならない。日をまたぐ時間は扱わない。
 
 ### 3.2 開催日の判定
 
@@ -100,7 +101,7 @@
 2. `weekly` なら、その曜日に時間帯がある
 3. `closedDates` に無い
 
-この判定は1つの関数にまとめ、予約・一覧・検索・おすすめ・共有ページのすべてで使う。
+この判定は1つの関数にまとめ(`backend/src/core/schedule.ts` の `isOpenDay` / `nextOpenDay`)、予約・一覧の並び・検索・おすすめで使う。アプリは同じ判定を `app/lib/core/util/open_days.dart` に持つ(予約のカレンダー・「本日休み」)。
 
 ### 3.3 表示
 
@@ -140,10 +141,13 @@
 ### 4.2 承認と権限の付与
 
 1. 申請には、申請したゲスト ID(`submittedByUserId`)がすでに記録されている。
-2. 運営は承認のとき、「新しい事業者として承認」か「既存の事業者に追加」を選ぶ。
+2. 運営は承認のとき、どの事業者のイベントにするかを決める(`POST /admin/submissions/{id}/approve` のボディ。すべて任意)。
+   - `businessId` を指定: 既存の事業者に追加する。
+   - 指定なしで、申請したゲストがすでに `active` な事業者のメンバー: その事業者にする(2件目以降の申請)。
+   - どちらでもない: 新しい事業者を作る。名前は `businessName`(無ければ「イベント名 の掲載者」)。
 3. 新しい事業者なら `businesses` を作り、申請したゲストをメンバーにする。既存の事業者なら、そのゲストがまだメンバーでなければ足す。
-4. イベントを公開し、`ownerBusinessId` を記録する。
-5. 申請者がアプリを開くと、「掲載管理」タブが出る(`GET /me/business` が事業者を返したとき)。
+4. イベントを公開し、`ownerBusinessId`・`approvedAt`・`expiresAt` を記録する(7章)。
+5. 申請者がアプリを開くと、「掲載管理」タブが出る(`GET /me/business` が `isBusiness: true` を返したとき)。
 
 2件目以降の掲載も、毎回申請してもらう。どの事業者のイベントにするかは、運営が承認のときに決める。
 
@@ -162,12 +166,12 @@
 - 1回だけ使える。期限は発行から72時間。使うと無効になる。
 - 事業者が設定画面の「事業者の引き継ぎ」で入力すると、その端末のゲストがメンバーに加わる。
 - 運営は、事業者ごとにメンバーの一覧を見て、外すことができる。
-- 入力の失敗が続いたら、しばらく受け付けない(総当たり対策)。
+- 総当たり対策として、ゲストごとに入力の失敗を数える。最初の失敗から60分の間に5回失敗したら、その60分が過ぎるまで `429 RATE_LIMITED` を返す。無効・期限切れ・使用済みのコードは、どれも同じ `404 NOT_FOUND`。
 
 ### 4.5 権限の失効
 
 - ゲストの `lastSeenAt`(トークン更新のたびに更新される)のうち、メンバーの中で最も新しいものを事業者の `lastActiveAt` とする。
-- 毎日の収集の後の保守処理で、`lastActiveAt` から1年(365日)を過ぎた事業者は、メンバーを空にして `status=revoked` にする。
+- 毎日の収集の後の保守処理(`businessSweep.ts`)で、`lastActiveAt` から1年(365日)を過ぎた事業者は、メンバーを空にして `status=revoked` にする。同時に連絡先(`contactPhone`)を消す(U5)。
 - 掲載イベントのデータは残す(掲載期間が終わったものは非公開のまま)。
 - 既知の制約: ゲストのリフレッシュトークンは発行から365日で切れ、使っても延びない(`requirements.md` 10章 No.30)。使い続けていても、ゲストを作ってから1年たつと別のゲストになり、権限が外れる。そのときは引き継ぎコードで戻す。実証実験の期間中には起きない。
 
@@ -178,7 +182,7 @@
 
 ### 4.7 掲載者コードの廃止
 
-`listerCodes` テーブル、`POST /lister-codes/verify`、`X-Lister-Code` ヘッダー、コード登録画面(S-10)、設定画面の掲載者コード登録/削除をなくす。既存のデータは0件(B12)。
+`listerCodes` テーブル、`POST /lister-codes/verify`、`PUT /my-listings/{eventId}`、`X-Lister-Code` ヘッダー、コード登録画面(S-10)、設定画面の掲載者コード登録/削除をなくした(2026-12-03)。CORS で許可するヘッダーは Authorization / Content-Type だけになった。ログの種類 `lister_code_registered` は `business_linked` に置き換えた。既存のデータは0件(B12)。
 
 ## 5. 掲載者ができること
 
@@ -187,40 +191,43 @@
 | 休止日を足す・外す | すぐ反映 | — |
 | 開催時間を変える | すぐ反映 | — |
 | 開催期間を縮める | すぐ反映 | — |
-| 開催期間を延ばす・開催日を移す | (仮)申請が要る | 運営が承認すると反映 |
+| 開催期間を延ばす・開催日を移す | 申請が要る(U1) | 運営が承認すると反映 |
 | 料金・タイトル・場所・説明・画像・時間の補足・電話番号の掲載 | 変更不可 | 運営が承認すると反映 |
 | 掲載の取り下げ | すぐ非公開(運営にも通知) | — |
 
+- すぐ反映する操作は `PUT /my-listings/{eventId}/schedule`(`startDate`・`endDate`・`hours`・`closedDates` だけ受け付ける)。今の期間より開始日を早める・終了日を遅らせる指定は 400 にし、変更の申請へ案内する。期間を縮めたら、期間の外になったお休みの日は外す。
+- 変更の申請で指定できる項目は、料金帯・タイトル・場所・説明・時間の補足・開始日・終了日。画像と電話番号の掲載は項目に無いため、相談か再申請で受ける。
+- 取り下げた掲載は変更できない(409)。
 - どの操作でも、掲載期間の上限(7章)は超えられない。
-- 「開催期間を延ばす・開催日を移す」を申請制にするかは未確定(10章)。運営が確認していない日程で掲載されるのを防ぐための案。
+- 「開催期間を延ばす・開催日を移す」は申請制にした(U1)。運営が確認していない日程で掲載されるのを防ぐため。
 
 ## 6. 運営への連絡
 
 - 「掲載管理」タブの各イベントに「運営への連絡」を置く。
 - 種類は「変更の申請」と「相談」。変更の申請は、変える項目と変更後の内容を入力する。相談は、自由文(1000字以内)。
-- 送った内容は `requests` テーブルに保存し、運営にメールで知らせる(今の掲載申請と同じ SES)。メールの本文には、事業者名・イベント名・内容を入れる。
+- 送った内容は `listingRequests` テーブルに保存し、運営にメールで知らせる(今の掲載申請と同じ SES)。メールの本文には、事業者名・イベント名・内容を入れる。
 - 運営からの返事は、事業者の連絡先(電話)にアプリの外で行う。
-- 変更の申請は、運営が承認するとイベントに反映される。承認の操作は、次に作る管理画面に入れる。それまでは運営用の API で行う。
-- 掲載管理の画面で、送った申請の状態(確認中・反映済み・見送り)を見られるようにする。
+- 変更の申請は、運営が承認するとイベントに反映される。承認の操作は、次に作る管理画面に入れる。それまでは運営用の API(`POST /admin/requests/{id}/approve` / `reject`。任意で `note`)で行う。終了日が掲載期間の上限を超える変更は承認できない(400。再申請で受ける)。
+- 掲載管理の画面で、送った申請の状態を見られる。状態は `open`(確認中)/ `applied`(反映済み)/ `rejected`(見送り)/ `answered`(回答済み。相談を承認したとき)。
 
 ## 7. 掲載期間
 
-- `expiresAt` = 承認日 + 90日。日数は環境変数 `LISTING_MAX_DAYS`(既定 90)で変えられる。
-- 掲載の最終日(`displayDeadline`)は、`endDate` と `expiresAt` の早い方。
-- 申請画面に「掲載は承認から3か月までです」と出す。承認のとき、終了日が上限を超えていれば上限に合わせ、運営に知らせる。
-- 終了の14日前から、掲載管理に「あと◯日で掲載が終わります」と出し、前回の内容をコピーした「再申請」を置く。再申請は運営がもう一度確認する。料金の改定も、ここで受け付けられる。
+- `expiresAt` = 承認日(JST)+ 90日(`YYYY-MM-DD`。その日までは公開)。日数は環境変数 `LISTING_MAX_DAYS`(既定 90。CDK では context `listingMaxDays`)で変えられる。
+- 承認のとき、終了日が `expiresAt` を超えていれば `expiresAt` に縮める(承認の応答に `endDateClamped: true`)。開始日が `expiresAt` より後の申請は承認できない(400)。そのため掲載の最終日(`displayDeadline`)は、`endDate` と `expiresAt` の早い方になる。
+- 申請画面に「掲載は承認から3か月までです」と出す。
+- 終了の14日前から、掲載管理に「あと◯日で掲載が終わります」と出し、前回の内容をコピーした「再申請」を置く(終わった掲載にも置く)。再申請は `POST /submissions` に `previousEventId` を付けて送り、運営がもう一度確認する。料金の改定も、ここで受け付けられる。
 - 期間が過ぎた掲載は非公開にし、データは残す。
 
 ## 8. API の変更(概要)
 
 | 区分 | 変更 |
 |---|---|
-| 追加 | `GET /me/business`、`GET /my-listings`(ゲスト ID で判定)、`PUT /my-listings/{eventId}/schedule`、`POST /my-listings/{eventId}/withdraw`、`POST /my-listings/{eventId}/requests`、`GET /my-listings/requests`、`POST /business-links/redeem` |
-| 運営用に追加 | 承認時の事業者の指定、`POST /admin/businesses/{id}/link-codes`、`GET /admin/businesses`、メンバーの削除、`GET /admin/requests`、`POST /admin/requests/{id}/approve` / `reject` |
-| 変更 | `POST /submissions` の `eventDraft` に `priceBand`・`hours`・`closedDates`・`hoursNote` を追加。`startDate`/`endDate` は日付だけ。イベントの出力に `priceBand`・`hours`・`closedDates`・`hoursNote`・`expiresAt`(掲載管理のみ)を追加 |
+| 追加 | `GET /me/business`、`POST /business-links/redeem`、`GET /my-listings`(ゲスト ID で判定)、`PUT /my-listings/{eventId}/schedule`、`POST /my-listings/{eventId}/withdraw`、`POST /my-listings/{eventId}/requests`(`type` = `change` / `consult`)、`GET /my-listings/requests`(任意で `?eventId=`) |
+| 運営用に追加 | `GET /admin/businesses`、`POST /admin/businesses/{id}/link-codes`、`DELETE /admin/businesses/{id}/members/{userId}`、`POST /admin/businesses/{id}/revoke`、`GET /admin/requests?status=`、`POST /admin/requests/{id}/approve` / `reject` |
+| 変更 | `POST /admin/submissions/{id}/approve` に任意の `businessId` / `businessName` を追加(4.2)。応答に `businessId`・`businessCreated`・`expiresAt`・`endDate`・`endDateClamped`。`POST /submissions` の `eventDraft` に `priceBand`(必須)・`hours`・`closedDates`・`hoursNote` を追加し、`startDate`/`endDate` は日付だけ。任意の `previousEventId`(再申請)。イベントの出力に `priceBand`・`hours`・`closedDates`・`hoursNote` を追加し、掲載管理では `submissionStatus`・`approvedAt`・`expiresAt`・`expired` も返す。`GET /reservations` の各予約に `dayClosed` |
 | 削除 | `POST /lister-codes/verify`、`PUT /my-listings/{eventId}`(項目を問わない編集)、`X-Lister-Code` |
 
-詳細は実装時に `api_contract_v2.md` に書く。
+詳細は `api_contract_v2.md` の 2.4・2.4b・2.7 に書いた。
 
 ## 9. 画面の変更(概要)
 
@@ -237,17 +244,21 @@
 
 実装の前に、S-09 と S-06 の画面イメージを作って確認する。
 
-## 10. 未確定の事項
+## 10. 未確定だった事項
 
-| # | 項目 | 既定案(仮) |
+2026-12-03 に、プロジェクトオーナーがすべて既定案のとおり決定した。
+
+| # | 項目 | 決定 |
 |---|---|---|
-| U1 | 開催期間を延ばす・開催日を移すのを、掲載者がすぐできるようにするか | 運営への申請にする(5章) |
-| U2 | AI 収集のイベントにも時間・お休みを読み取らせるか | 読み取らせない。AI 収集は日付だけで、時間は `unknown`。AI の部分は別に試してから決める |
+| U1 | 開催期間を延ばす・開催日を移すのを、掲載者がすぐできるようにするか | 運営への申請にする(5章)。縮める・時間を変える・お休みを足す/外すは、すぐ反映 |
+| U2 | AI 収集のイベントにも時間・お休みを読み取らせるか | 読み取らせない。AI 収集は日付だけで、料金帯は `unknown`、時間は `unknown` |
 | U3 | 1日の時間帯の数 | 2つまで |
 | U4 | 祝日の扱い | 祝日の一覧は持たず、休む祝日は `closedDates` に入れてもらう |
-| U5 | 事業者の連絡先(電話)をいつ消すか | 権限の失効(4.5)と同時。プライバシーポリシーの要確認の項目とあわせて決める |
+| U5 | 事業者の連絡先(電話)をいつ消すか | 権限の失効(4.5)と同時に消す |
 
 ## 11. 実装の順番(案)
+
+1・3・4 は 2026-12-03 に済んだ。5 は次の予定。
 
 1. この文書の未確定事項を決め、各仕様書と `requirements.md` に反映する。
 2. S-09・S-06 の画面イメージを確認する。

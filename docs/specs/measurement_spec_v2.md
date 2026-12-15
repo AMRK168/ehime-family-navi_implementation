@@ -49,11 +49,13 @@
 | `schedule_opened` | スケジュールタブ表示 | `reservationCount` | Q4 |
 | `submission_started` | 掲載申請フォームを開いた | — | Q3 |
 | `submission_completed` | 掲載申請を送信 | `hasImage`, `phonePublishAllowed` | Q3 |
-| `lister_code_registered` | 掲載者コード登録成功 | — | Q3 |
-| `listing_edited` | 掲載イベントを編集 | `eventId` | Q3 |
+| `business_linked` | 引き継ぎコードで端末を事業者に加えた（2026-12-03 追加。旧 `lister_code_registered` は廃止） | — | Q3 |
+| `listing_edited` | 掲載者が日程・お休みを変更した（2026-12-03 から。旧: 掲載イベントを編集） | `eventId` | Q3 |
 | `attribute_set` | 利用者属性を保存 | `ageBand`, `municipality`, `familyShape`（人数構成の型）, `interestCount` | Q1 |
 | `locked_page_view` | 封鎖ページ表示 | `page`（group/localens） | Q1（ニーズ把握） |
 | `alt_app_launch` | LINE/Instagram起動ボタン押下 | `target`（line/instagram）。instagram は投稿画面を開いたときに `withEvent`（イベントを載せたか）、`postKind`（visited/planned/wish）、`eventId` も記録（2026-12-02 追加） | Q1（代替ニーズの強さ） |
+
+> **事業者のログ（2026-12-03 追加）**: 送ったゲストが事業者のメンバーなら、サーバーが `isBusiness: true` を付けて保存する。事業者は自分の掲載を確認するために操作するので、実証実験の分析（Q1〜Q4）では `isBusiness: true` のログを外す（`business_listing_spec_v2.md` 4.6）。
 
 ### 2.2 `via`（経由）の重要性
 
@@ -101,7 +103,7 @@ Q2（AI推薦は有効か）を測る鍵は、イベントに触れた**経路**
 ### Q3: ユーザー掲載
 - `submission_started` → `submission_completed` の完了率（フォーム離脱率）
 - 申請総数 / 承認数 / 公開数（承認フローはサーバー側 EventSubmissions.status で集計）
-- `lister_code_registered` 数（承認後に実際にコード登録した人）
+- 承認で事業者になった数（Businesses の件数）と `business_linked` 数（引き継ぎコードで端末を加えた数）。旧 `lister_code_registered`（コード登録した人）は 2026-12-03 に廃止
 - 掲載由来イベント（Events.source=user_submitted）の予約獲得数
 
 ### Q4: 継続利用

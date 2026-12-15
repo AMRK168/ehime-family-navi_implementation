@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../code_register_sheet.dart';
+import '../../../models/event.dart';
+import '../../../models/event_submission.dart';
+import '../../../models/price_band.dart';
+import '../hours_draft.dart';
 import '../picked_image.dart';
 import '../submission_providers.dart';
 import '../submit_validators.dart';
-import 'datetime_form_field.dart';
 import 'image_picker_field.dart';
 import 'phone_publish_radio.dart';
+import 'price_band_field.dart';
+import 'resubmit_banner.dart';
+import 'schedule_section.dart';
 
 /// S-09 の申請フォーム。入力値(電話番号を含む)はこの State のメモリ上だけに持ち、
 /// ログ・SharedPreferences・Provider の状態には残さない。申請成功でフォームごと破棄される。
+///
+/// 掲載管理の「再申請」で [resubmitSourceProvider] に元のイベントが入ると、内容をコピーする(日付は空のまま)。
 class SubmitForm extends ConsumerStatefulWidget {
   const SubmitForm({super.key});
 
@@ -23,44 +30,79 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
   final _title = TextEditingController();
   final _location = TextEditingController();
   final _description = TextEditingController();
+  final _hoursNote = TextEditingController();
   final _phone = TextEditingController();
   DateTime? _start;
   DateTime? _end;
+  HoursDraft _hours = const HoursDraft();
+  List<DateTime> _closed = const [];
+  String? _price;
   bool? _phonePublishAllowed;
   PickedImage? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = ref.read(resubmitSourceProvider);
+    if (source != null) _copyFrom(source);
+  }
 
   @override
   void dispose() {
     _title.dispose();
     _location.dispose();
     _description.dispose();
+    _hoursNote.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  /// 前回の内容をコピーする。開催日・お休みの日は新しく入れてもらう。
+  void _copyFrom(Event e) {
+    _title.text = e.title;
+    _location.text = e.locationName ?? '';
+    _description.text = e.description ?? '';
+    _hoursNote.text = e.hoursNote ?? '';
+    _price = PriceBand.submittable.contains(e.priceBand) ? e.priceBand : null;
+    _hours = HoursDraft.fromHours(e.hours);
+    _start = null;
+    _end = null;
+    _closed = const [];
   }
 
   Future<void> _submit() async {
     final start = _start;
     final publish = _phonePublishAllowed;
+    final price = _price;
     if (!(_formKey.currentState?.validate() ?? false) ||
         start == null ||
-        publish == null) {
+        publish == null ||
+        price == null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('入力内容を確認してください')));
       return;
     }
     FocusScope.of(context).unfocus();
+    final draft = EventDraft(
+      title: _title.text.trim(),
+      startDate: start,
+      endDate: _end,
+      locationName: _location.text.trim(),
+      description: _description.text.trim(),
+      priceBand: price,
+      hours: _hours.toHours(),
+      closedDates: _closed,
+      hoursNote: _hoursNote.text.trim(),
+    );
     await ref
         .read(submitControllerProvider.notifier)
         .submit(
-          title: _title.text.trim(),
-          startDate: start,
-          endDate: _end,
-          locationName: _location.text.trim(),
-          description: _description.text.trim(),
+          draft: draft,
           phone: _phone.text.trim(),
           phonePublishAllowed: publish,
           image: _image,
+          previousEventId: ref.read(resubmitSourceProvider)?.eventId,
         );
   }
 
@@ -68,9 +110,14 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = ref.watch(submitControllerProvider);
+    final source = ref.watch(resubmitSourceProvider);
+    ref.listen<Event?>(resubmitSourceProvider, (previous, next) {
+      if (next != null && next.eventId != previous?.eventId) {
+        setState(() => _copyFrom(next));
+      }
+    });
     final submitting = state.phase == SubmitPhase.submitting;
-    final today = DateTime.now();
-    final firstDate = DateTime(today.year, today.month, today.day);
+    final today = DateUtils.dateOnly(DateTime.now());
     final lastDate = DateTime(today.year + 3, 12, 31);
     return Form(
       key: _formKey,
@@ -78,6 +125,14 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (source != null) ...[
+            ResubmitBanner(
+              title: source.title,
+              onCancel: () =>
+                  ref.read(resubmitSourceProvider.notifier).clear(),
+            ),
+            const SizedBox(height: 16),
+          ],
           TextFormField(
             controller: _title,
             enabled: !submitting,
@@ -87,29 +142,36 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
             validator: (v) => validateRequired(v, 'イベント名'),
           ),
           const SizedBox(height: 8),
-          DateTimeFormField(
-            label: '開始日時',
-            value: _start,
-            firstDate: firstDate,
+          ScheduleSection(
+            start: _start,
+            end: _end,
+            hours: _hours,
+            closedDates: _closed,
+            enabled: !submitting,
+            firstDate: today,
             lastDate: lastDate,
-            onChanged: (v) => setState(() => _start = v),
-            validator: (v) => v == null ? '開始日時を選んでください' : null,
+            onStartChanged: (v) => setState(() => _start = v),
+            onEndChanged: (v) => setState(() => _end = v),
+            onHoursChanged: (v) => setState(() => _hours = v),
+            onClosedDatesChanged: (v) => setState(() => _closed = v),
           ),
-          const SizedBox(height: 16),
-          DateTimeFormField(
-            label: '終了日時(任意)',
-            value: _end,
-            firstDate: firstDate,
-            lastDate: lastDate,
-            clearable: true,
-            onChanged: (v) => setState(() => _end = v),
-            validator: (v) {
-              final start = _start;
-              if (v != null && start != null && v.isBefore(start)) {
-                return '終了日時は開始日時より後にしてください';
-              }
-              return null;
-            },
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: _hoursNote,
+            enabled: !submitting,
+            maxLength: 60,
+            decoration: const InputDecoration(
+              labelText: '時間の補足(任意)',
+              hintText: '例: 最終受付は15:30',
+            ),
+          ),
+          const SizedBox(height: 8),
+          PriceBandField(
+            value: _price,
+            enabled: !submitting,
+            isRequired: true,
+            label: '参加費(1人あたり・大人も子どもも同じ目安)',
+            onChanged: (v) => setState(() => _price = v),
           ),
           const SizedBox(height: 16),
           TextFormField(
@@ -178,11 +240,6 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
                     ),
                   )
                 : const Text('申請する'),
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: () => CodeRegisterSheet.show(context),
-            child: const Text('掲載者コードをお持ちの方はこちら'),
           ),
         ],
       ),

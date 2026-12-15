@@ -1,0 +1,126 @@
+import { BUSINESS_LINK_TTL_HOURS } from '../constants.js';
+import type { Ctx } from '../context.js';
+import { assertDateOrder } from '../eventFields.js';
+import { badRequest, conflict, notFound, ok, type ApiResponse } from '../http.js';
+import { generateLinkCode } from '../ids.js';
+import type { EventRecord, ListingRequest } from '../types.js';
+import { isObject, optString, reqOneOf } from '../validation.js';
+
+// 運営用: 事業者・引き継ぎコード・掲載者からの連絡(business_listing_spec_v2.md 4・6章)。X-Admin-Key で保護。
+
+const MAX_CODE_ATTEMPTS = 5;
+const REQUEST_STATUSES = ['open', 'applied', 'rejected', 'answered'] as const;
+
+/** 事業者の一覧(連絡先・メンバーを含む。運営確認用)。 */
+export async function listBusinesses(c: Ctx): Promise<ApiResponse> {
+  const [businesses, events] = await Promise.all([c.deps.tables.businesses.scan(), c.deps.tables.events.scan()]);
+  const out = [];
+  for (const b of businesses.sort((x, y) => y.createdAt.localeCompare(x.createdAt))) {
+    const members = [];
+    for (const userId of b.memberUserIds) {
+      const g = await c.deps.tables.guests.get(userId);
+      members.push({ userId, lastSeenAt: g?.lastSeenAt ?? null });
+    }
+    out.push({ ...b, members, eventIds: events.filter((e) => e.ownerBusinessId === b.businessId).map((e) => e.eventId) });
+  }
+  return ok(out);
+}
+
+async function activeBusiness(c: Ctx) {
+  const b = await c.deps.tables.businesses.get(c.params.id as string);
+  if (!b) throw notFound('事業者が見つかりませんでした');
+  if (b.status !== 'active') throw conflict('この事業者は停止されています');
+  return b;
+}
+
+/** 引き継ぎコードを発行する(1回限り・72時間)。 */
+export async function issueLinkCode(c: Ctx): Promise<ApiResponse> {
+  const b = await activeBusiness(c);
+  for (let i = 0; i < MAX_CODE_ATTEMPTS; i++) {
+    const code = generateLinkCode();
+    if (await c.deps.tables.businessLinks.get(code)) continue;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + BUSINESS_LINK_TTL_HOURS * 3600_000).toISOString();
+    await c.deps.tables.businessLinks.put({ code, businessId: b.businessId, createdAt: now.toISOString(), expiresAt });
+    return ok({ code, businessId: b.businessId, expiresAt }, 201);
+  }
+  throw new Error('引き継ぎコードの採番に失敗しました');
+}
+
+/** メンバー(端末)を外す。 */
+export async function removeMember(c: Ctx): Promise<ApiResponse> {
+  const b = await activeBusiness(c);
+  const userId = c.params.userId as string;
+  if (!b.memberUserIds.includes(userId)) throw notFound('この端末はメンバーではありません');
+  const next = { ...b, memberUserIds: b.memberUserIds.filter((u) => u !== userId) };
+  await c.deps.tables.businesses.put(next);
+  return ok({ businessId: b.businessId, memberUserIds: next.memberUserIds });
+}
+
+/** 事業者を停止する(権限をすべて外す。掲載データは残す)。 */
+export async function revokeBusiness(c: Ctx): Promise<ApiResponse> {
+  const b = await activeBusiness(c);
+  await c.deps.tables.businesses.put({ ...b, status: 'revoked', memberUserIds: [], revokedAt: new Date().toISOString() });
+  return ok({ businessId: b.businessId, status: 'revoked' });
+}
+
+export async function listRequests(c: Ctx): Promise<ApiResponse> {
+  const status = c.query.status ? reqOneOf(c.query.status, REQUEST_STATUSES, 'status') : undefined;
+  const all = await c.deps.tables.listingRequests.scan();
+  return ok(all.filter((r) => !status || r.status === status).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+}
+
+async function openRequest(c: Ctx): Promise<ListingRequest> {
+  const r = await c.deps.tables.listingRequests.get(c.params.id as string);
+  if (!r) throw notFound('連絡が見つかりませんでした');
+  if (r.status !== 'open') throw conflict('この連絡はすでに処理済みです');
+  return r;
+}
+
+function noteOf(c: Ctx): string | null {
+  return optString(isObject(c.body) ? c.body : {}, 'note', 500) ?? null;
+}
+
+/** 変更の申請の内容をイベントに反映する。終了日は掲載期間の上限(expiresAt)を超えられない。 */
+function applyChanges(e: EventRecord, r: ListingRequest, now: string): EventRecord {
+  const ch = r.changes ?? {};
+  const next: EventRecord = { ...e, updatedAt: now };
+  if (ch.title !== undefined) next.title = ch.title;
+  if (ch.locationName !== undefined) next.locationName = ch.locationName;
+  if (ch.description !== undefined) next.description = ch.description;
+  if (ch.priceBand !== undefined) next.priceBand = ch.priceBand;
+  if (ch.hoursNote !== undefined) next.hoursNote = ch.hoursNote;
+  if (ch.startDate !== undefined || ch.endDate !== undefined) {
+    const start = ch.startDate ?? (e.startDate as string);
+    const end = ch.endDate ?? e.endDate ?? start;
+    assertDateOrder(start, end);
+    if (e.expiresAt && end > e.expiresAt) throw badRequest(`終了日が掲載期間の上限(${e.expiresAt})を超えます。再申請で受け付けてください`);
+    next.startDate = start;
+    next.endDate = end;
+    next.displayDeadline = end;
+    next.closedDates = (e.closedDates ?? []).filter((d) => d >= start && d <= end);
+  }
+  return next;
+}
+
+/** 承認: 変更の申請なら内容をイベントに反映して applied、相談なら answered。 */
+export async function approveRequest(c: Ctx): Promise<ApiResponse> {
+  const r = await openRequest(c);
+  const now = new Date().toISOString();
+  if (r.type === 'change') {
+    const e = await c.deps.tables.events.get(r.eventId);
+    if (!e) throw notFound('イベントが見つかりませんでした');
+    await c.deps.tables.events.put(applyChanges(e, r, now));
+  }
+  const next: ListingRequest = { ...r, status: r.type === 'change' ? 'applied' : 'answered', resolvedAt: now, operatorNote: noteOf(c) };
+  await c.deps.tables.listingRequests.put(next);
+  return ok(next);
+}
+
+/** 見送り。 */
+export async function rejectRequest(c: Ctx): Promise<ApiResponse> {
+  const r = await openRequest(c);
+  const next: ListingRequest = { ...r, status: 'rejected', resolvedAt: new Date().toISOString(), operatorNote: noteOf(c) };
+  await c.deps.tables.listingRequests.put(next);
+  return ok(next);
+}

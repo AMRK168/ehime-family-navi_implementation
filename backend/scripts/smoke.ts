@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { addDays, todayJst } from '../src/core/dates.js';
+import { runBusinessChecks } from './smokeBusiness.js';
 
 const BASE = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
 const ADMIN_KEY = process.env.ADMIN_API_KEY ?? '';
@@ -122,7 +123,9 @@ section('おすすめ');
 const rec0 = await call('GET', '/events/recommend?limit=50', { token: u1.token });
 check('GET /events/recommend 200(終了済みなし)', rec0.status === 200 && rec0.json.data.length > 0 && !ids(rec0).includes('evt_sample08'), rec0.json);
 check('limit を守る', (await call('GET', '/events/recommend?limit=2', { token: u1.token })).json.data.length === 2);
-const rank0 = ids(rec0).indexOf('evt_sample06');
+// 順位はサンプルのイベントの中だけで比べる(途中の掲載申請でイベントが増えても比較が崩れないように)。
+const sampleRank = (r: Res, id: string) => ids(r).filter((i) => i.startsWith('evt_sample')).indexOf(id);
+const rank0 = sampleRank(rec0, 'evt_sample06');
 
 section('予約');
 const rsv = await call('POST', '/reservations', { token: u1.token, body: { eventId: 'evt_sample04', reservedDate: TODAY } });
@@ -175,7 +178,10 @@ const big = await call('POST', '/uploads/presign', { token: u1.token, body: { co
 check('5MB超の PUT は拒否(413)', (await call('PUT', big.json.data.uploadUrl, { rawBody: Buffer.alloc(5 * 1024 * 1024 + 1), headers: { 'Content-Type': 'image/png' } })).status === 413);
 
 section('掲載申請');
-const draft = { title: `${RUN} 公開しない電話`, startDate: addDays(TODAY, 9), endDate: addDays(TODAY, 10), locationName: '松山市(サンプル会場)', description: 'スモークテスト用の架空イベントです', imageKey };
+const draft = {
+  title: `${RUN} 公開しない電話`, startDate: addDays(TODAY, 9), endDate: addDays(TODAY, 10), locationName: '松山市(サンプル会場)', description: 'スモークテスト用の架空イベントです', imageKey,
+  priceBand: 'upTo1000', hours: { mode: 'daily', slots: [{ open: '10:00', close: '12:00' }, { open: '13:00', close: '16:00' }] }, hoursNote: '最終受付は15:30',
+};
 const subBase = { eventDraft: draft, applicantContact: PRIVATE_PHONE, phonePublishAllowed: false };
 const bad = async (patch: Json) => (await call('POST', '/submissions', { token: u1.token, body: { ...subBase, ...patch } })).status;
 check('必須欠落は 400 VALIDATION_ERROR', (await bad({ eventDraft: { ...draft, title: '' } })) === 400 && (await bad({ eventDraft: { ...draft, locationName: undefined } })) === 400 &&
@@ -183,6 +189,16 @@ check('必須欠落は 400 VALIDATION_ERROR', (await bad({ eventDraft: { ...draf
   (await bad({ applicantContact: undefined })) === 400 && (await bad({ phonePublishAllowed: undefined })) === 400 && (await bad({ eventDraft: undefined })) === 400);
 check('不正な電話番号・日付・imageKey・日付順は 400', (await bad({ applicantContact: 'abc' })) === 400 && (await bad({ eventDraft: { ...draft, startDate: 'あした' } })) === 400 &&
   (await bad({ eventDraft: { ...draft, imageKey: '../../etc/passwd' } })) === 400 && (await bad({ eventDraft: { ...draft, endDate: addDays(TODAY, 1) } })) === 400);
+check('料金帯: 欠落・unknown・不正値は 400', (await bad({ eventDraft: { ...draft, priceBand: undefined } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, priceBand: 'unknown' } })) === 400 && (await bad({ eventDraft: { ...draft, priceBand: '500' } })) === 400);
+check('日付は YYYY-MM-DD だけ(時刻付きは 400)', (await bad({ eventDraft: { ...draft, startDate: `${addDays(TODAY, 9)}T10:00:00Z` } })) === 400);
+check('開催時間: 終了が開始より前・3つ以上・重なり・曜日の欠け・全曜日休みは 400',
+  (await bad({ eventDraft: { ...draft, hours: { mode: 'daily', slots: [{ open: '17:00', close: '10:00' }] } } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, hours: { mode: 'daily', slots: [{ open: '09:00', close: '10:00' }, { open: '11:00', close: '12:00' }, { open: '13:00', close: '14:00' }] } } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, hours: { mode: 'daily', slots: [{ open: '09:00', close: '12:00' }, { open: '11:00', close: '14:00' }] } } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, hours: { mode: 'weekly', days: { mon: [] } } } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, hours: { mode: 'weekly', days: { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] } } } })) === 400);
+check('お休みの日が開催期間の外は 400', (await bad({ eventDraft: { ...draft, closedDates: [addDays(TODAY, 30)] } })) === 400);
 const s1 = await call('POST', '/submissions', { token: u1.token, body: subBase });
 check('POST /submissions 201 status=received', s1.status === 201 && /^sub_/.test(s1.json.data.submissionId) && s1.json.data.status === 'received', s1.json);
 const draft2 = { ...draft, title: `${RUN} 公開する電話`, imageKey: undefined };
@@ -201,12 +217,13 @@ if (ADMIN_KEY) {
   const mine = list.json.data?.find((s: Json) => s.submissionId === s1.json.data.submissionId);
   check('GET /admin/submissions に連絡先つきで載る', list.status === 200 && mine?.applicantContact === PRIVATE_PHONE && mine?.status === 'received', list.json);
   check('status の不正値は 400', (await call('GET', '/admin/submissions?status=zzz', { headers: adm })).status === 400);
-  const ap1 = await call('POST', `/admin/submissions/${s1.json.data.submissionId}/approve`, { headers: adm, body: { issueCode: true } });
-  check('承認: published + eventId + LISTER-XXXX-XXXX', ap1.status === 200 && ap1.json.data.status === 'published' && /^evt_/.test(ap1.json.data.eventId) &&
-    /^LISTER-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(ap1.json.data.listerCode), ap1.json);
+  const ap1 = await call('POST', `/admin/submissions/${s1.json.data.submissionId}/approve`, { headers: adm, body: { businessName: `${RUN} 事業者A` } });
+  check('承認: published + eventId + 新しい事業者 + 掲載期間は承認日+90日', ap1.status === 200 && ap1.json.data.status === 'published' && /^evt_/.test(ap1.json.data.eventId) &&
+    /^biz_/.test(ap1.json.data.businessId) && ap1.json.data.businessCreated === true && ap1.json.data.expiresAt === addDays(TODAY, 90) && !('listerCode' in ap1.json.data), ap1.json);
   check('二重承認は 409 CONFLICT', errCode(await call('POST', `/admin/submissions/${s1.json.data.submissionId}/approve`, { headers: adm, body: {} })) === 'CONFLICT');
   check('存在しない申請は 404', (await call('POST', '/admin/submissions/sub_nope/approve', { headers: adm, body: {} })).status === 404);
   const ap2 = await call('POST', `/admin/submissions/${s2.json.data.submissionId}/approve`, { headers: adm, body: {} });
+  check('同じアカウントの2件目の申請は、同じ事業者に入る', ap2.json.data?.businessId === ap1.json.data.businessId && ap2.json.data.businessCreated === false, ap2.json);
 
   section('公開イベントの電話番号');
   const pub1 = (await call('GET', `/events/${ap1.json.data.eventId}`, { token: u2.token })).json.data;
@@ -218,30 +235,10 @@ if (ADMIN_KEY) {
   check('imageUrl が付き、画像を取得できる', typeof pub1.imageUrl === 'string' && pub1.imageUrl.endsWith(`/${imageKey}`) && (await call('GET', pub1.imageUrl)).status === 200, pub1.imageUrl);
   check('公開データ(events)に掲載不可の電話番号が保存されていない', !(await readTable('events')).includes(PRIVATE_PHONE));
 
-  section('掲載者コード・掲載管理');
-  const code: string = ap1.json.data.listerCode;
-  const ver = await call('POST', '/lister-codes/verify', { token: u1.token, body: { code } });
-  check('verify 200 valid=true ownerEventIds', ver.status === 200 && ver.json.data.valid === true && ver.json.data.ownerEventIds.includes(ap1.json.data.eventId), ver.json);
-  check('verify: 小文字・前後空白も受け付ける', (await call('POST', '/lister-codes/verify', { token: u1.token, body: { code: ` ${code.toLowerCase()} ` } })).status === 200);
-  check('verify: 無効コードは 404 NOT_FOUND', errCode(await call('POST', '/lister-codes/verify', { token: u1.token, body: { code: 'LISTER-AAAA-AAAA' } })) === 'NOT_FOUND');
-  const hdr = { 'X-Lister-Code': code };
-  const mylist = await call('GET', '/my-listings', { token: u1.token, headers: hdr });
-  check('GET /my-listings: 自分のイベントだけ(submissionStatus 付き)', mylist.status === 200 && ids(mylist).join() === ap1.json.data.eventId && mylist.json.data[0].submissionStatus === 'published', mylist.json);
-  check('コード無し・無効は 403 FORBIDDEN', errCode(await call('GET', '/my-listings', { token: u1.token })) === 'FORBIDDEN' && (await call('GET', '/my-listings', { token: u1.token, headers: { 'X-Lister-Code': 'LISTER-ZZZZ-ZZZZ' } })).status === 403);
-  const edit = await call('PUT', `/my-listings/${ap1.json.data.eventId}`, {
-    token: u1.token, headers: hdr,
-    body: { title: `${RUN} 編集後`, description: '編集しました', locationName: '砥部町(サンプル)', category: 'food', latitude: 0, eventId: 'evt_x', source: 'ai_collected' },
+  await runBusinessChecks({
+    call, check, section, guest, readTable, adm, today: TODAY, run: RUN, u1, u2,
+    eventA1: ap1.json.data.eventId, eventA2: ap2.json.data.eventId, businessA: ap1.json.data.businessId, draft, subBase,
   });
-  check('PUT /my-listings/{id} 200 で編集項目が反映', edit.status === 200 && edit.json.data.title === `${RUN} 編集後` && edit.json.data.locationName === '砥部町(サンプル)', edit.json);
-  check('編集可能項目以外(category/緯度/source)は変わらない', edit.json.data.category === 'other' && edit.json.data.latitude === null && edit.json.data.source === 'user_submitted' && edit.json.data.eventId === ap1.json.data.eventId);
-  check('編集は公開側にも反映', (await call('GET', `/events/${ap1.json.data.eventId}`, { token: u2.token })).json.data.title === `${RUN} 編集後`);
-  const other = await call('PUT', '/my-listings/evt_sample01', { token: u1.token, headers: hdr, body: { title: '乗っ取り' } });
-  check('他人のイベントの PUT は 403 で変更されない', other.status === 403 && (await call('GET', '/events/evt_sample01', { token: u1.token })).json.data.title.includes('松山城'), other.json);
-  check('自分の別コードのイベントでも、コード無しは 403', (await call('PUT', `/my-listings/${ap1.json.data.eventId}`, { token: u1.token, body: { title: 'x' } })).status === 403);
-  check('編集の入力不正は 400(空タイトル・日付・順序・空ボディ)', (await call('PUT', `/my-listings/${ap1.json.data.eventId}`, { token: u1.token, headers: hdr, body: { title: ' ' } })).status === 400 &&
-    (await call('PUT', `/my-listings/${ap1.json.data.eventId}`, { token: u1.token, headers: hdr, body: { startDate: 'x' } })).status === 400 &&
-    (await call('PUT', `/my-listings/${ap1.json.data.eventId}`, { token: u1.token, headers: hdr, body: { startDate: addDays(TODAY, 90) } })).status === 400 &&
-    (await call('PUT', `/my-listings/${ap1.json.data.eventId}`, { token: u1.token, headers: hdr, body: {} })).status === 400);
 
   section('承認時の座標(手動指定 / ジオコーダー無効)');
   check('GEOCODE_DISABLED=1 を環境変数で渡している(サーバーと同じ値。無いと承認時に外部通信する)', ['1', 'true'].includes((process.env.GEOCODE_DISABLED ?? '').toLowerCase()));
@@ -302,8 +299,8 @@ check('選択肢外は 400(ageBand / municipality / category / 子の年齢帯)'
 check('自由記述・未知の項目は 400', (await call('PUT', '/attributes', { token: u1.token, body: { nickname: '太郎' } })).status === 400 && (await call('PUT', '/attributes', { token: u1.token, body: { municipality: '松山市の○○町1-2' } })).status === 400);
 await call('PUT', '/attributes', { token: u1.token, body: attrs });
 const rec1 = await call('GET', '/events/recommend?limit=50', { token: u1.token });
-const rank1 = ids(rec1).indexOf('evt_sample06');
-check('興味カテゴリ(food)を設定するとカテゴリ一致のイベントが上位に来る', rank1 >= 0 && (rank1 < rank0 || rank0 === 0), { rank0, rank1 });
+const rank1 = sampleRank(rec1, 'evt_sample06');
+check('興味カテゴリ(food)を設定するとカテゴリ一致のイベントが上位に来る', rank1 >= 0 && rank1 < rank0, { rank0, rank1 });
 const attrFile = await readTable('attributes');
 check('属性データに電話番号・申請内容が混ざらない', !attrFile.includes(PRIVATE_PHONE) && !attrFile.includes(PUBLIC_PHONE) && !attrFile.includes(RUN));
 

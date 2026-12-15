@@ -78,7 +78,7 @@ lib/
 │   ├── event.dart
 │   ├── reservation.dart
 │   ├── event_submission.dart
-│   ├── lister_code.dart
+│   ├── lister_code.dart          # 2026-12-03 廃止（掲載者コードの廃止。business_listing_spec_v2.md 4.7）
 │   └── user_attribute.dart
 ├── repositories/                 # API呼び出しの集約（画面から直接URLを組まない）
 │   ├── auth_repository.dart

@@ -3,6 +3,8 @@ import { eventSpan, isRealDate } from '../dates.js';
 import { isPublished } from '../eventView.js';
 import { ApiError, badRequest, notFound, ok, type ApiResponse } from '../http.js';
 import { newId } from '../ids.js';
+import { isOpenDay } from '../schedule.js';
+import type { EventRecord } from '../types.js';
 import { asObject, reqString } from '../validation.js';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -17,19 +19,24 @@ export async function list(c: AuthedCtx): Promise<ApiResponse> {
     .filter((r) => !month || r.reservedDate.startsWith(month))
     .sort((a, b) => a.reservedDate.localeCompare(b.reservedDate) || a.createdAt.localeCompare(b.createdAt));
 
-  const titles = new Map<string, string>();
+  const events = new Map<string, EventRecord>();
   for (const eventId of new Set(mine.map((r) => r.eventId))) {
     const e = await c.deps.tables.events.get(eventId);
-    if (e) titles.set(eventId, e.title);
+    if (e) events.set(eventId, e);
   }
-  return ok(mine.map((r) => ({
-    reservationId: r.reservationId,
-    eventId: r.eventId,
-    eventTitle: titles.get(r.eventId) ?? r.eventTitle,
-    reservedDate: r.reservedDate,
-    status: r.status,
-    createdAt: r.createdAt,
-  })));
+  return ok(mine.map((r) => {
+    const e = events.get(r.eventId);
+    return {
+      reservationId: r.reservationId,
+      eventId: r.eventId,
+      eventTitle: e?.title ?? r.eventTitle,
+      reservedDate: r.reservedDate,
+      status: r.status,
+      createdAt: r.createdAt,
+      // 予約の後に掲載者がお休みにした日・取り下げた掲載(business_listing_spec_v2.md 3.4)。利用者の連絡先は無いので、ここで知らせる。
+      dayClosed: e !== undefined && (!isPublished(e) || !isOpenDay(e, r.reservedDate)),
+    };
+  }));
 }
 
 export async function create(c: AuthedCtx): Promise<ApiResponse> {
@@ -45,6 +52,7 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
   if (!span) throw badRequest('開催日が未定のイベントは予約できません');
   if (reservedDate < span.start || reservedDate > span.end) throw badRequest('予約日がイベントの開催期間外です');
   if (event.displayDeadline && reservedDate > event.displayDeadline) throw badRequest('予約日が掲載期限を過ぎています');
+  if (!isOpenDay(event, reservedDate)) throw badRequest('予約日はイベントのお休みの日です');
 
   const mine = await c.deps.tables.reservations.query(c.userId);
   if (mine.some((r) => r.status === 'active' && r.eventId === eventId && r.reservedDate === reservedDate)) {

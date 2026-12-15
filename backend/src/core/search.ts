@@ -1,5 +1,6 @@
 import { daysBetween, eventSpan, isRealDate } from './dates.js';
 import { badRequest } from './http.js';
+import { nextOpenDay } from './schedule.js';
 import type { EventRecord } from './types.js';
 
 /** 全角半角(NFKC)・大小文字を揃える。 */
@@ -73,9 +74,10 @@ export function parseFilter(q: Record<string, string>): EventFilter {
  */
 function matchesDate(e: EventRecord, f: EventFilter, today: string): boolean {
   const span = eventSpan(e.startDate, e.endDate);
-  if (!f.dateFrom && !f.dateTo) return span === null || span.end >= today;
+  // 開催日(期間内で、定休日・お休みの日でない日)が範囲に1日以上あるもの(business_listing_spec_v2.md 3.4)。
+  if (!f.dateFrom && !f.dateTo) return span === null || nextOpenDay(e, today) !== null;
   if (!span) return false;
-  return (!f.dateTo || span.start <= f.dateTo) && (!f.dateFrom || span.end >= f.dateFrom);
+  return nextOpenDay(e, f.dateFrom ?? span.start, f.dateTo) !== null;
 }
 
 export function matchesFilter(e: EventRecord, f: EventFilter, today: string): boolean {
@@ -101,7 +103,9 @@ export function compareByUpcoming(anchor: string): (a: EventRecord, b: EventReco
   const key = (e: EventRecord): [string, number] => {
     const span = eventSpan(e.startDate, e.endDate);
     if (!span) return ['9999-99-99', 0];
-    return [span.start < anchor ? anchor : span.start, daysBetween(span.start, span.end)];
+    // 次の開催日(今日がお休みなら、その次に開いている日)。
+    const next = nextOpenDay(e, anchor) ?? (span.start < anchor ? anchor : span.start);
+    return [next, daysBetween(span.start, span.end)];
   };
   return (a, b) => {
     const [da, la] = key(a);

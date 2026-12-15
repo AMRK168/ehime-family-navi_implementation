@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/analytics/analytics_events.dart';
-import '../core/storage/prefs_providers.dart';
+import '../core/session/business_providers.dart';
 
 /// タブの種類。ラベル・アイコン・画面IDをここに集約する。
 enum MainTab {
@@ -32,7 +32,7 @@ enum MainTab {
     AnalyticsScreens.eventSubmit,
   ),
 
-  /// 掲載者コード登録済みのときだけ出る。
+  /// 事業者のときだけ出る(`isBusinessProvider`)。
   listings(
     '掲載管理',
     Icons.list_alt_outlined,
@@ -50,16 +50,17 @@ enum MainTab {
   final String screenId;
 }
 
-/// 現在表示するタブ一覧。掲載者コード登録済みなら末尾に [MainTab.listings] が付く。
+/// 現在表示するタブ一覧。事業者なら末尾に [MainTab.listings] が付く。
+/// 取り直しの間は前の値を使う(タブがちらつかないように)。
 final mainTabsProvider = Provider<List<MainTab>>((ref) {
-  final hasListerCode = ref.watch(listerCodeProvider) != null;
+  final isBusiness = ref.watch(isBusinessProvider).valueOrNull ?? false;
   return [
     MainTab.home,
     MainTab.schedule,
     MainTab.group,
     MainTab.localens,
     MainTab.submit,
-    if (hasListerCode) MainTab.listings,
+    if (isBusiness) MainTab.listings,
   ];
 });
 

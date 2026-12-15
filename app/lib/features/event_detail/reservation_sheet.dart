@@ -100,13 +100,14 @@ class _ReservationSheetState extends ConsumerState<ReservationSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            '選べる日: ${formatDateJa(window.first)} 〜 ${formatDateJa(window.last)}',
+            '選べる日: ${formatDateJa(window.first)} 〜 ${formatDateJa(window.last)}(お休みの日は選べません)',
             style: theme.textTheme.bodySmall,
           ),
           CalendarDatePicker(
             initialDate: _selected,
             firstDate: window.first!,
             lastDate: window.last!,
+            selectableDayPredicate: window.isSelectable,
             onDateChanged: (d) => setState(() {
               _selected = d;
               _error = null;

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../core/maps/maps_links.dart';
 import '../../../models/event.dart';
-import '../../common/format/date_format.dart';
+import '../../../models/price_band.dart';
 import '../../common/format/category_labels.dart';
+import '../../common/format/date_format.dart';
+import '../../common/format/schedule_format.dart';
 import 'external_launcher.dart';
 import 'info_row.dart';
 
-/// 日時・場所・カテゴリ・説明・電話の一覧。欠けた項目(`missingFields` か値なし)は「—」。
+/// 日程・時間・お休み・料金・電話・場所・カテゴリ・説明の一覧。欠けた項目(`missingFields` か値なし)は「—」。
 /// 不確かな値を断言しないため、`missingFields` に挙がっている項目は値があっても出さない。
 class EventInfoSection extends StatelessWidget {
   const EventInfoSection({super.key, required this.event});
@@ -23,12 +25,19 @@ class EventInfoSection extends StatelessWidget {
     return value;
   }
 
-  /// 時刻が分からないときに日時の下へ出す案内。
+  /// 時刻が分からないときに日程の下へ出す案内。
   static const String unknownTimeNote = '開始・終了の時刻は不明です。主催者へご確認ください';
+
+  /// 料金の行の注意(business_listing_spec_v2.md 2.2)。
+  static const String priceNote = '料金は目安です。参加の前に、主催者へ予約・確認の連絡をしてください';
+
+  /// 料金不明(AI収集など)のときの料金の行。
+  static const String unknownPriceText = '料金は主催者にご確認ください';
 
   bool get _hasStart => !_missing('startDate') && event.startDate != null;
   bool get _hasEnd => !_missing('endDate') && event.endDate != null;
 
+  /// 開催期間。申請のイベントは日付だけで届くので、日付だけの表示になる。
   String _period() => formatEventPeriod(
     _hasStart ? event.startDate : null,
     _hasEnd ? event.endDate : null,
@@ -36,8 +45,9 @@ class EventInfoSection extends StatelessWidget {
     endHasTime: event.endHasTime,
   );
 
-  /// 日付はあるが時刻が無い(AI収集など)ときだけ案内を出す。日付も無ければ「—」だけにする。
+  /// 時間が未定(unknown)で、日付に時刻も無い(AI収集など)ときだけ案内を出す。日付も無ければ「—」だけにする。
   String? _periodNote() {
+    if (!event.hours.isUnknown) return null;
     if (!_hasStart && !_hasEnd) return null;
     final startUnknown = _hasStart && !event.startHasTime;
     final endUnknown = _hasEnd && !event.endHasTime;
@@ -62,6 +72,10 @@ class EventInfoSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final category = event.category;
     final phone = event.contactPhone;
+    final hours = hoursText(event.hours);
+    final note = event.hoursNote?.trim();
+    final closed = closedText(event);
+    final priceKnown = event.priceBand != PriceBand.unknown;
     // 不確かな場所名(missingFields)は目的地に使わない。座標があればそれで開く。
     final route = directionsUri(
       event,
@@ -71,10 +85,39 @@ class EventInfoSection extends StatelessWidget {
       children: [
         InfoRow(
           icon: Icons.event_outlined,
-          label: '日時',
+          label: '日程',
           value: _period(),
           note: _periodNote(),
         ),
+        if (hours != null)
+          InfoRow(
+            icon: Icons.schedule_outlined,
+            label: '時間',
+            value: hours,
+            note: note == null || note.isEmpty ? null : note,
+            noteIsWarning: false,
+          ),
+        if (closed != null)
+          InfoRow(
+            icon: Icons.event_busy_outlined,
+            label: 'お休み',
+            value: closed,
+          ),
+        InfoRow(
+          icon: Icons.payments_outlined,
+          label: '料金',
+          value: priceKnown
+              ? PriceBand.labelOf(event.priceBand)
+              : unknownPriceText,
+          note: priceKnown ? priceNote : null,
+        ),
+        if (phone != null && phone.isNotEmpty)
+          InfoRow(
+            icon: Icons.phone_outlined,
+            label: '電話',
+            value: phone,
+            onTap: () => _call(context, phone),
+          ),
         InfoRow(
           icon: Icons.place_outlined,
           label: '場所',
@@ -97,13 +140,6 @@ class EventInfoSection extends StatelessWidget {
               ? kNoValue
               : categoryLabelOf(category),
         ),
-        if (phone != null && phone.isNotEmpty)
-          InfoRow(
-            icon: Icons.phone_outlined,
-            label: '電話',
-            value: phone,
-            onTap: () => _call(context, phone),
-          ),
         InfoRow(
           icon: Icons.notes_outlined,
           label: '説明',

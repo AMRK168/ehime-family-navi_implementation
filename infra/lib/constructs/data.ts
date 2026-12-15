@@ -5,7 +5,7 @@ import { Construct } from 'constructs';
 
 /**
  * backend/src/core/tables.ts の TABLE_DEFS と同じ内容。
- * テーブル名は `${TABLE_PREFIX}${キー名}`(例: ehime-navi-v2-listerCodes)。キー属性はすべて文字列型。
+ * テーブル名は `${TABLE_PREFIX}${キー名}`(例: ehime-navi-v2-businesses)。キー属性はすべて文字列型。
  * backend を変更したらここも合わせる(backend は別パッケージのため import できない)。
  */
 export const TABLE_DEFS = {
@@ -14,7 +14,9 @@ export const TABLE_DEFS = {
   reservations: { pk: 'userId', sk: 'reservationId' },
   visits: { pk: 'userId', sk: 'visitId' },
   submissions: { pk: 'submissionId' },
-  listerCodes: { pk: 'code' },
+  businesses: { pk: 'businessId' },
+  businessLinks: { pk: 'code' },
+  listingRequests: { pk: 'requestId' },
   attributes: { pk: 'userId' },
   logs: { pk: 'logId' },
   sourceSites: { pk: 'siteId' },

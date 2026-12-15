@@ -15,7 +15,7 @@ class DataResetTile extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: const Text('データをリセットしますか?'),
         content: const Text(
-          'この端末のゲスト情報・設定・掲載者コードをすべて削除し、新しいゲストとして始め直します。元に戻せません。',
+          'この端末のゲスト情報・設定をすべて削除し、新しいゲストとして始め直します。事業者の登録もこの端末から外れます(引き継ぎコードで戻せます)。元に戻せません。',
         ),
         actions: [
           TextButton(

@@ -37,7 +37,7 @@ flutter build web --dart-define=API_BASE_URL=https://xxxx.execute-api.ap-northea
 | `currentUserIdProvider` | `Provider<String?>` | `core/session/session_providers.dart` | ゲストのユーザーID。**唯一の取得元**。S-00 完了前だけ null(MainNavigation 以降は non-null) |
 | `authStateProvider` | `NotifierProvider<AuthController, AuthState>` | 同上 | `AuthState.userId` / `isAuthenticated`。`notifier.resetAllData()` でデータリセット |
 | `analyticsProvider` | `Provider<AnalyticsService>` | `core/analytics/analytics_service.dart` | 行動ログ。`ref.read(analyticsProvider).log(type, payload)` |
-| `listerCodeProvider` | `NotifierProvider<ListerCodeNotifier, String?>` | `core/storage/prefs_providers.dart` | 掲載者コード(未登録=null)。`notifier.set(code)` / `notifier.clear()`。端末に永続化。登録済みなら「掲載管理」タブが出る |
+| `isBusinessProvider` | `FutureProvider<bool>` | `core/session/business_providers.dart` | この端末(ゲスト)が事業者か(`GET /me/business`)。ゲストが変わると取り直す。失敗は false。true なら「掲載管理」タブが出る。権限が変わったら `ref.invalidate(isBusinessProvider)` |
 | `themeModeProvider` | `NotifierProvider<ThemeModeNotifier, ThemeMode>` | 同上 | ライト/ダーク(既定ライト)。`notifier.set(ThemeMode.dark)`。`ThemeMode.system` は保存されずライト扱い |
 | `nicknameProvider` | `NotifierProvider<NicknameNotifier, String>` | 同上 | ニックネーム(端末内のみ。空=未設定)。`notifier.set('...')` |
 | `localPrefsProvider` | `Provider<LocalPrefs>` | 同上 | SharedPreferences ラッパ。通常は上のProvider経由で使う |
@@ -47,7 +47,7 @@ flutter build web --dart-define=API_BASE_URL=https://xxxx.execute-api.ap-northea
 | `reservationRepositoryProvider` | `Provider<ReservationRepository>` | 同上 | |
 | `visitRepositoryProvider` | `Provider<VisitRepository>` | 同上 | |
 | `submissionRepositoryProvider` | `Provider<SubmissionRepository>` | 同上 | |
-| `listerRepositoryProvider` | `Provider<ListerRepository>` | 同上 | |
+| `businessRepositoryProvider` | `Provider<BusinessRepository>` | 同上 | |
 | `attributeRepositoryProvider` | `Provider<AttributeRepository>` | 同上 | |
 | `logRepositoryProvider` | `Provider<LogRepository>` | 同上 | 通常は使わない(`analyticsProvider` が使う) |
 
@@ -106,7 +106,7 @@ API 用の日付変換は `core/util/date_codec.dart`(`parseDateTime`、`toApiDa
 repository は失敗を必ず `ApiException(code, message, status)` で投げる。
 
 - `e.code` で分岐し、`e.message` を表示(日本語)。コード: `VALIDATION_ERROR` `UNAUTHORIZED` `FORBIDDEN` `NOT_FOUND` `CONFLICT` `DUPLICATE_RESERVATION` `RATE_LIMITED` `INTERNAL_ERROR` `NETWORK`(通信不可)`INVALID_RESPONSE`(契約と違う応答)。
-- `VALIDATION_ERROR` `CONFLICT` `DUPLICATE_RESERVATION` はサーバーの `message` を使う。他は固定の日本語文言。
+- `VALIDATION_ERROR` `CONFLICT` `DUPLICATE_RESERVATION` `RATE_LIMITED` はサーバーの `message` を使う(本文に無ければ固定文言)。他は固定の日本語文言。
 - 任意の例外から文言だけ欲しいとき: `ApiException.messageOf(error)`。
 
 ## 5. Repository メソッド一覧
@@ -136,10 +136,17 @@ repository は失敗を必ず `ApiException(code, message, status)` で投げる
 - `Future<SubmissionReceipt> submit(EventSubmission submission)`
 - 画像あり: `presignUpload` → `uploadImage` → `EventDraft(imageKey: presigned.imageKey)` → `submit`。
 
-**ListerRepository**
-- `Future<ListerCode> verify(String code)` (無効は `NOT_FOUND`)
-- `Future<List<Event>> myListings(String code)` (`X-Lister-Code` を付与。`FORBIDDEN` ならコードを `listerCodeProvider.notifier.clear()` して隠す)
-- `Future<Event> updateListing(String code, String eventId, ListingPatch patch)`
+**BusinessRepository**(事業者・掲載管理。権限はサーバーがゲスト ID で判定する。コードやヘッダーは送らない)
+- `Future<bool> me()` (`GET /me/business`)
+- `Future<bool> redeem(String code)` (引き継ぎコード `LINK-XXXX-XXXX`。無効・期限切れは `NOT_FOUND`、失敗が続くと `RATE_LIMITED`)
+- `Future<List<Event>> myListings()` (事業者でなければ `FORBIDDEN` → `isBusinessProvider` を invalidate してタブを隠す)
+- `Future<Event> updateSchedule(String eventId, SchedulePatch patch)` (期間を縮める・時間・お休みだけ。延ばす/移すは `VALIDATION_ERROR`)
+- `Future<Event> withdraw(String eventId)`
+- `Future<ListingRequest> createRequest(String eventId, ListingRequestDraft draft)` (変更の申請・相談)
+- `Future<List<ListingRequest>> listRequests({String? eventId})`
+
+開催日の判定は `core/util/open_days.dart`(`isOpenOn` / `nextOpenDay` / `isClosedToday`。backend の `schedule.ts` と同じ規則)。
+時間・お休みの表示文は `features/common/format/schedule_format.dart`(`hoursText` / `closedText`)。料金帯は `models/price_band.dart`。
 
 **AttributeRepository**
 - `Future<void> save(UserAttribute attribute)`
@@ -171,8 +178,8 @@ ref.read(analyticsProvider).log(AnalyticsEvents.searchPerformed, {
 | `app_open`(起動/復帰) | 土台が自動記録 |
 | `screen_view`(メイン5〜6タブ) | `MainNavigation` が自動記録(S-01/S-07/S-12/S-13/S-09/S-11) |
 | `event_impression` / `event_tap` | `EventCard` が自動記録 |
-| `screen_view`(上記以外: S-02〜S-06, S-08, S-10, S-14, S-15) | 各画面が `initState` 等で1回記録 |
-| `event_detail_view` `reservation_*` `visit_*` `search_performed` `schedule_opened` `submission_*` `lister_code_registered` `listing_edited` `attribute_set` `locked_page_view` `alt_app_launch` | 各機能の画面担当 |
+| `screen_view`(上記以外: S-02〜S-06, S-08, S-14, S-15。S-10 は廃止) | 各画面が `initState` 等で1回記録 |
+| `event_detail_view` `reservation_*` `visit_*` `search_performed` `schedule_opened` `submission_*` `business_linked` `listing_edited` `attribute_set` `locked_page_view` `alt_app_launch` | 各機能の画面担当 |
 
 `via` は一覧→詳細→予約→来訪まで一貫して引き回す(`EventDetailScreen.via`)。
 
@@ -197,7 +204,7 @@ ref.read(analyticsProvider).log(AnalyticsEvents.searchPerformed, {
 - タブ画面は `IndexedStack` で常に生成される。**初回データ取得は表示されたとき(タブ選択時)に行いたい場合**は `TickerMode.valuesOf(context).enabled` を見る。単純な `FutureProvider` の watch ならそのままでよい。
 - `EventDetailScreen`、`SettingsScreen` はタブ外で push される(AppBar を自分で持つ)。
 - 設定画面のデータリセット: `await ref.read(authStateProvider.notifier).resetAllData(); AppRouter.restartApp(context);`
-- コード登録成功: `await ref.read(listerCodeProvider.notifier).set(code)` → 掲載管理タブが自動で出る。必要なら `selectedTabProvider.notifier.select(MainTab.listings)`。
+- 引き継ぎコードの入力成功: `ref.invalidate(isBusinessProvider)` → 掲載管理タブが自動で出る。必要なら `selectedTabProvider.notifier.select(MainTab.listings)`。
 
 ## 8. ディレクトリ(土台が作ったもの)
 
@@ -211,8 +218,8 @@ lib/
     storage/  secure_storage.dart  local_prefs.dart  prefs_providers.dart
     session/  session_service.dart  session_providers.dart
     analytics/ analytics_service.dart  analytics_events.dart  impression_tracker.dart
-    util/     date_codec.dart
-  models/     event  reservation  visit  event_submission  lister_code  user_attribute  paged  auth_tokens  log_entry
+    util/     date_codec.dart  open_days.dart
+  models/     event  event_schedule  price_band  reservation  visit  event_submission  listing_request  user_attribute  paged  auth_tokens  log_entry
   repositories/ (§5) + repository_providers.dart
   features/
     startup/  startup_screen.dart  startup_providers.dart

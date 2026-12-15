@@ -19,11 +19,12 @@ function randomChars(length: number): string {
   return out;
 }
 
-/** LISTER-XXXX-XXXX */
-export function generateListerCode(): string {
-  return `LISTER-${randomChars(4)}-${randomChars(4)}`;
+/** 引き継ぎコード LINK-XXXX-XXXX(32^8 ≒ 1.1兆通り。期限72時間・1回限り・失敗回数の制限つき)。 */
+export function generateLinkCode(): string {
+  return `LINK-${randomChars(4)}-${randomChars(4)}`;
 }
 
-export function normalizeListerCode(raw: string): string {
-  return raw.trim().toUpperCase();
+/** 前後の空白・小文字・全角を揃える。 */
+export function normalizeCode(raw: string): string {
+  return raw.normalize('NFKC').trim().toUpperCase();
 }

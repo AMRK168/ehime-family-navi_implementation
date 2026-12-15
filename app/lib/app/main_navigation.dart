@@ -13,7 +13,7 @@ import '../features/submission/my_listings_screen.dart';
 import 'main_navigation_providers.dart';
 import 'router.dart';
 
-/// タブシェル。5タブ(+掲載者コード登録後は「掲載管理」)を IndexedStack で保持する。
+/// タブシェル。5タブ(+事業者のときは「掲載管理」)を IndexedStack で保持する。
 /// AppBar はホームタブのときだけここで表示する(各タブ画面は AppBar を持たない)。
 /// `screen_view` はタブ切替時にここで記録する。
 class MainNavigation extends ConsumerStatefulWidget {
@@ -61,7 +61,7 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
     ref.listen<MainTab>(selectedTabProvider, (previous, next) {
       if (previous != next) _logScreenView(next);
     });
-    // 掲載管理タブが消えたとき(コード削除)に、選択中だったらホームへ戻す。
+    // 掲載管理タブが消えたとき(事業者の権限が外れた)に、選択中だったらホームへ戻す。
     ref.listen<List<MainTab>>(mainTabsProvider, (previous, next) {
       if (!next.contains(ref.read(selectedTabProvider))) {
         ref.read(selectedTabProvider.notifier).select(MainTab.home);

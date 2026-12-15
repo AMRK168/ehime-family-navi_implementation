@@ -1,6 +1,6 @@
 import type { KeySchema, Table } from '../ports/table.js';
 import type {
-  CollectionRun, EventRecord, Guest, ListerCode, LogItem, Reservation,
+  Business, BusinessLink, CollectionRun, EventRecord, Guest, ListingRequest, LogItem, Reservation,
   SourceSite, Submission, UserAttributes, Visit,
 } from './types.js';
 
@@ -11,7 +11,9 @@ export const TABLE_DEFS = {
   reservations: { pk: 'userId', sk: 'reservationId' },
   visits: { pk: 'userId', sk: 'visitId' },
   submissions: { pk: 'submissionId' },
-  listerCodes: { pk: 'code' },
+  businesses: { pk: 'businessId' },
+  businessLinks: { pk: 'code' },
+  listingRequests: { pk: 'requestId' },
   attributes: { pk: 'userId' },
   logs: { pk: 'logId' },
   sourceSites: { pk: 'siteId' },
@@ -24,7 +26,9 @@ export interface Tables {
   reservations: Table<Reservation>;
   visits: Table<Visit>;
   submissions: Table<Submission>;
-  listerCodes: Table<ListerCode>;
+  businesses: Table<Business>;
+  businessLinks: Table<BusinessLink>;
+  listingRequests: Table<ListingRequest>;
   attributes: Table<UserAttributes>;
   logs: Table<LogItem>;
   sourceSites: Table<SourceSite>;
@@ -41,7 +45,9 @@ export function buildTables(make: <T extends object>(name: TableName, keys: KeyS
     reservations: make('reservations', TABLE_DEFS.reservations),
     visits: make('visits', TABLE_DEFS.visits),
     submissions: make('submissions', TABLE_DEFS.submissions),
-    listerCodes: make('listerCodes', TABLE_DEFS.listerCodes),
+    businesses: make('businesses', TABLE_DEFS.businesses),
+    businessLinks: make('businessLinks', TABLE_DEFS.businessLinks),
+    listingRequests: make('listingRequests', TABLE_DEFS.listingRequests),
     attributes: make('attributes', TABLE_DEFS.attributes),
     logs: make('logs', TABLE_DEFS.logs),
     sourceSites: make('sourceSites', TABLE_DEFS.sourceSites),

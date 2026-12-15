@@ -50,7 +50,7 @@ export class BackendHttpApi extends Construct {
       corsPreflight: {
         allowOrigins: ['*'],
         allowMethods: [apigw.CorsHttpMethod.ANY],
-        allowHeaders: ['Authorization', 'Content-Type', 'X-Lister-Code'],
+        allowHeaders: ['Authorization', 'Content-Type'],
         maxAge: Duration.hours(1),
       },
     });

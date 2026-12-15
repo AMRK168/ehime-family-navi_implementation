@@ -4,6 +4,7 @@ import { isPublished, toEventView } from '../eventView.js';
 import { ok, type ApiResponse } from '../http.js';
 import { parseLimit } from '../pagination.js';
 import { affinityOf, profileOf, scoreEvent } from '../personalization.js';
+import { nextOpenDay } from '../schedule.js';
 
 /*
  * おすすめ(requirements.md D5・15章)。外部のAIは使わない、説明できるルールの集計。
@@ -35,10 +36,8 @@ export async function recommend(c: AuthedCtx): Promise<ApiResponse> {
   const ranked = allEvents
     .filter(isPublished)
     .filter((e) => !affinity.seen.has(e.eventId))
-    .filter((e) => {
-      const span = eventSpan(e.startDate, e.endDate);
-      return span === null || span.end >= today;
-    })
+    // これから行ける日(開催日)が残っているものだけ。
+    .filter((e) => eventSpan(e.startDate, e.endDate) === null || nextOpenDay(e, today) !== null)
     .map((e) => ({ e, ...scoreEvent(e, today, profile, affinity) }))
     .sort((a, b) =>
       b.score - a.score ||

@@ -44,7 +44,6 @@ class AuthController extends Notifier<AuthState> {
   Future<void> resetAllData() async {
     await ref.read(sessionServiceProvider).clear();
     await ref.read(localPrefsProvider).clearAll();
-    ref.invalidate(listerCodeProvider);
     ref.invalidate(themeModeProvider);
     ref.invalidate(nicknameProvider);
     state = const AuthState();

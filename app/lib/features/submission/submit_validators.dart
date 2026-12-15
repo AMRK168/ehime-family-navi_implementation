@@ -1,5 +1,7 @@
 // 掲載申請フォームの入力検証(画面から切り離した純粋関数)。
 
+import '../../models/event_schedule.dart';
+
 /// 必須の文字列。空白だけも不可。
 String? validateRequired(String? value, String label) =>
     (value ?? '').trim().isEmpty ? '$labelを入力してください' : null;
@@ -16,4 +18,31 @@ String? validatePhone(String? value) {
     return '電話番号の形式を確認してください(例: 089-123-4567)';
   }
   return null;
+}
+
+/// 1日の時間帯の上限(backend/src/core/schedule.ts の MAX_SLOTS_PER_DAY)。
+const int kMaxSlotsPerDay = 2;
+
+/// 時間帯の検証(サーバーと同じ規則): 2つまで、終了は開始より後、時間帯どうしが重ならない。
+String? validateSlots(List<TimeSlot> slots) {
+  if (slots.length > kMaxSlotsPerDay) {
+    return '時間帯は1日$kMaxSlotsPerDayつまでです';
+  }
+  for (final s in slots) {
+    if (s.closeMinutes <= s.openMinutes) return '終了時刻は開始時刻より後にしてください';
+  }
+  final sorted = [...slots]
+    ..sort((a, b) => a.openMinutes.compareTo(b.openMinutes));
+  for (var i = 1; i < sorted.length; i++) {
+    if (sorted[i].openMinutes < sorted[i - 1].closeMinutes) {
+      return '時間帯が重なっています';
+    }
+  }
+  return null;
+}
+
+/// 終了日が開始日より前でないか(どちらかが空なら検証しない)。
+String? validateDateOrder(DateTime? start, DateTime? end) {
+  if (start == null || end == null) return null;
+  return end.isBefore(start) ? '終了日は開始日以降にしてください' : null;
 }

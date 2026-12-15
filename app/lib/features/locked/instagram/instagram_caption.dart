@@ -1,5 +1,6 @@
 import '../../../models/event.dart';
 import '../../common/format/date_format.dart';
+import '../../common/format/schedule_format.dart';
 import '../../settings/attribute_options.dart';
 
 // Instagram の投稿文(キャプション)を作る。画面にもプラグインにも依存しない純粋な関数。
@@ -68,6 +69,8 @@ String buildCaption(
     );
     lines.add('📅 $period');
   }
+  final hours = hoursText(event.hours);
+  if (hours != null) lines.add('🕒 $hours');
   final place = event.locationName?.trim();
   if (place != null && place.isNotEmpty) lines.add('📍 $place');
   final desc = event.description?.trim();

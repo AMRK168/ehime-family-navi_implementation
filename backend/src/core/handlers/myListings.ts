@@ -1,48 +1,55 @@
+import { requireBusiness, requireOwnedEvent } from '../businessAuth.js';
 import type { AuthedCtx } from '../context.js';
-import { assertDateOrder, parseEdit } from '../eventFields.js';
+import { parseSchedulePatch } from '../eventFields.js';
 import { toEventView } from '../eventView.js';
-import { forbidden, notFound, ok, type ApiResponse } from '../http.js';
-import { jstDateOf } from '../dates.js';
-import { normalizeListerCode } from '../ids.js';
-import { LISTER_CODE_HEADER } from '../constants.js';
-import type { ListerCode } from '../types.js';
+import { conflict, ok, type ApiResponse } from '../http.js';
+import { notifyOperator } from '../operatorMail.js';
 import { asObject } from '../validation.js';
 
-/** X-Lister-Code を検証する。無い・存在しない・失効は 403。 */
-async function requireLister(c: AuthedCtx): Promise<ListerCode> {
-  const raw = c.req.headers[LISTER_CODE_HEADER];
-  if (!raw) throw forbidden('掲載者コードが必要です');
-  const found = await c.deps.tables.listerCodes.get(normalizeListerCode(raw));
-  if (!found || found.revoked) throw forbidden('掲載者コードが無効です');
-  return found;
-}
+// 掲載管理(business_listing_spec_v2.md 4・5章)。権限はゲスト ID で判定し、自分の事業者のイベントだけを扱う。
 
+/** 自分の事業者のイベント(取り下げ・掲載期間切れも含む)。新しい順。 */
 export async function list(c: AuthedCtx): Promise<ApiResponse> {
-  const lister = await requireLister(c);
-  const events = [];
-  for (const id of lister.ownerEventIds) {
-    const e = await c.deps.tables.events.get(id);
-    if (e) events.push(e);
-  }
-  events.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return ok(events.map((e) => toEventView(e, c, true)));
+  const business = await requireBusiness(c);
+  const mine = (await c.deps.tables.events.scan())
+    .filter((e) => e.source === 'user_submitted' && e.ownerBusinessId === business.businessId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return ok(mine.map((e) => toEventView(e, c, true)));
 }
 
-/** 編集できるのは title / startDate / endDate / locationName / description のみ。 */
-export async function update(c: AuthedCtx): Promise<ApiResponse> {
-  const lister = await requireLister(c);
-  const eventId = c.params.eventId as string;
-  if (!lister.ownerEventIds.includes(eventId)) throw forbidden('このイベントは編集できません');
-
-  const event = await c.deps.tables.events.get(eventId);
-  if (!event) throw notFound('イベントが見つかりませんでした');
-
-  const edit = parseEdit(asObject(c.body));
-  const next = { ...event, ...edit, updatedAt: new Date().toISOString() };
-  assertDateOrder(next.startDate, next.endDate);
-  if (edit.startDate !== undefined || edit.endDate !== undefined) {
-    next.displayDeadline = jstDateOf(next.endDate) ?? jstDateOf(next.startDate);
+/**
+ * 日程の変更(すぐ反映): 開催期間を縮める・開催時間を変える・お休みの日を足す/外す。
+ * それ以外の項目は受け付けない(料金・タイトルなどは変更の申請)。
+ */
+export async function updateSchedule(c: AuthedCtx): Promise<ApiResponse> {
+  const business = await requireBusiness(c);
+  const event = await requireOwnedEvent(c, business, c.params.eventId as string);
+  if (event.submissionStatus === 'withdrawn') throw conflict('取り下げた掲載は変更できません');
+  const body = asObject(c.body);
+  const extra = Object.keys(body).filter((k) => !['startDate', 'endDate', 'hours', 'closedDates'].includes(k));
+  if (extra.length > 0) {
+    throw conflict(`日程以外の項目(${extra.join(', ')})は変更できません。「運営への連絡」から変更の申請をしてください`);
   }
+  const patch = parseSchedulePatch(body, event);
+  const next = { ...event, ...patch, displayDeadline: patch.endDate, updatedAt: new Date().toISOString() };
   await c.deps.tables.events.put(next);
+  return ok(toEventView(next, c, true));
+}
+
+/** 取り下げ(すぐ非公開。運営にも知らせる)。2回目以降はそのまま返す。 */
+export async function withdraw(c: AuthedCtx): Promise<ApiResponse> {
+  const business = await requireBusiness(c);
+  const event = await requireOwnedEvent(c, business, c.params.eventId as string);
+  if (event.submissionStatus === 'withdrawn') return ok(toEventView(event, c, true));
+  const now = new Date().toISOString();
+  const next = { ...event, submissionStatus: 'withdrawn' as const, withdrawnAt: now, updatedAt: now };
+  await c.deps.tables.events.put(next);
+  await notifyOperator(c, 'withdraw', `掲載の取り下げ: ${event.title}`, [
+    '掲載者が掲載を取り下げました(すでに非公開です)。',
+    '',
+    `イベント: ${event.title} (${event.eventId})`,
+    `事業者: ${business.name} (${business.businessId})`,
+    `日時: ${now}`,
+  ].join('\n'));
   return ok(toEventView(next, c, true));
 }

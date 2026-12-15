@@ -3,7 +3,10 @@ import 'package:ehime_navi_app/app/theme.dart';
 import 'package:ehime_navi_app/core/analytics/analytics_service.dart';
 import 'package:ehime_navi_app/core/storage/local_prefs.dart';
 import 'package:ehime_navi_app/features/event_detail/event_detail_screen.dart';
+import 'package:ehime_navi_app/features/event_detail/widgets/event_info_section.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_schedule.dart';
+import 'package:ehime_navi_app/models/price_band.dart';
 import 'package:ehime_navi_app/models/reservation.dart';
 import 'package:ehime_navi_app/models/visit.dart';
 import 'package:ehime_navi_app/repositories/event_repository.dart';
@@ -16,6 +19,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeEvents extends EventRepository {
@@ -167,6 +171,67 @@ void main() {
     expect(find.text('089-000-0000'), findsOneWidget);
   });
 
+  testWidgets('ユーザー掲載: 日程・時間・お休み・料金の行。時刻不明の案内は出さない', (tester) async {
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day + 1);
+    final closed = DateTime(today.year, today.month, today.day + 2);
+    await _pump(
+      tester,
+      Event(
+        eventId: 'e1',
+        title: 'テストイベント',
+        source: EventSource.userSubmitted,
+        startDate: start,
+        endDate: DateTime(today.year, today.month, today.day + 9),
+        startHasTime: false,
+        endHasTime: false,
+        priceBand: PriceBand.upTo1000,
+        hours: const EventHours.daily([
+          TimeSlot(open: '10:00', close: '12:00'),
+          TimeSlot(open: '13:00', close: '16:00'),
+        ]),
+        closedDates: [closed],
+        hoursNote: '最終受付は15:30',
+        contactPhone: '089-000-0000',
+      ),
+    );
+    for (final label in ['日程', '時間', 'お休み', '料金', '電話']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('10:00〜12:00、13:00〜16:00'), findsOneWidget);
+    expect(find.text('最終受付は15:30'), findsOneWidget);
+    expect(find.text(DateFormat('M月d日(E)', 'ja_JP').format(closed)), findsOneWidget);
+    expect(find.text('〜1,000円'), findsOneWidget);
+    expect(find.text(EventInfoSection.priceNote), findsOneWidget);
+    expect(find.text(EventInfoSection.unknownTimeNote), findsNothing);
+    // 行の順: 日程 → 時間 → お休み → 料金 → 電話。
+    final ys = [
+      for (final label in ['日程', '時間', 'お休み', '料金', '電話'])
+        tester.getTopLeft(find.text(label)).dy,
+    ];
+    expect([...ys]..sort(), ys);
+  });
+
+  testWidgets('AI収集(日付だけ・時間不明): 時刻不明の案内と「料金は主催者にご確認ください」', (tester) async {
+    final today = DateTime.now();
+    await _pump(
+      tester,
+      Event(
+        eventId: 'e1',
+        title: 'テストイベント',
+        source: EventSource.aiCollected,
+        sourceUrl: 'https://example.jp/a',
+        startDate: DateTime(today.year, today.month, today.day + 3),
+        startHasTime: false,
+      ),
+    );
+    expect(find.text(EventInfoSection.unknownTimeNote), findsOneWidget);
+    expect(find.text('時間'), findsNothing);
+    expect(find.text('お休み'), findsNothing);
+    expect(find.text(EventInfoSection.unknownPriceText), findsOneWidget);
+    expect(find.text(EventInfoSection.priceNote), findsNothing);
+  });
+
   testWidgets('欠けた項目は「—」', (tester) async {
     await _pump(
       tester,
@@ -240,6 +305,9 @@ void main() {
     await _pump(tester, _event(source: EventSource.userSubmitted));
     await _scrollToBottom(tester);
     expect(find.text('共有用QRコード'), findsOneWidget);
+    // 料金などの行が増えて画面が長くなったので、スイッチが画面内に入るまで寄せてから押す。
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(find.text('共有用QRコード'), findsNothing);

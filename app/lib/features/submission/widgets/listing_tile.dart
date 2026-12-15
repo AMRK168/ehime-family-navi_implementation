@@ -2,81 +2,119 @@ import 'package:flutter/material.dart';
 
 import '../../../models/event.dart';
 import '../../common/format/date_format.dart';
+import '../../common/format/schedule_format.dart';
 import '../listing_status.dart';
 
-/// 掲載管理の1行(タイトル・期間・場所・掲載状態・編集ボタン)。
+/// 掲載管理の1件(状態・タイトル・期間・残り日数・操作ボタン)。
+/// 掲載中なら「日程・お休みを変更」「取り下げ」、終わりが近い・終わった掲載なら「再申請」を出す。
 class ListingTile extends StatelessWidget {
-  const ListingTile({super.key, required this.event, required this.onEdit});
+  const ListingTile({
+    super.key,
+    required this.event,
+    required this.onEditSchedule,
+    required this.onContact,
+    required this.onWithdraw,
+    required this.onResubmit,
+    this.now,
+  });
 
   final Event event;
-  final VoidCallback onEdit;
+  final VoidCallback onEditSchedule;
+  final VoidCallback onContact;
+  final VoidCallback onWithdraw;
+  final VoidCallback onResubmit;
+
+  /// 「今日」の基準(テスト用)。省略時は現在時刻。
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final status = listingStatusOf(event, DateTime.now());
+    final today = now ?? DateTime.now();
+    final status = listingStatusOf(event, today);
     final active = status == ListingStatus.published;
+    final notice = expiryNoticeOf(event, today);
+    final hours = hoursText(event.hours);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? scheme.primaryContainer
-                          : scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      status.label,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: active
-                            ? scheme.onPrimaryContainer
-                            : scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    event.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    formatEventPeriod(
-                      event.startDate,
-                      event.endDate,
-                      startHasTime: event.startHasTime,
-                      endHasTime: event.endHasTime,
-                    ),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  Text(
-                    event.locationName ?? kNoValue,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: active
+                    ? scheme.primaryContainer
+                    : scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                status.label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: active ? scheme.onPrimaryContainer : scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: '編集',
-              onPressed: onEdit,
+            const SizedBox(height: 6),
+            Text(
+              event.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              formatEventPeriod(
+                event.startDate,
+                event.endDate,
+                startHasTime: event.startHasTime,
+                endHasTime: event.endHasTime,
+              ),
+              style: theme.textTheme.bodySmall,
+            ),
+            if (hours != null) Text(hours, style: theme.textTheme.bodySmall),
+            if (notice != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                notice,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              children: [
+                if (active)
+                  TextButton.icon(
+                    onPressed: onEditSchedule,
+                    icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                    label: const Text('日程・お休みを変更'),
+                  ),
+                TextButton.icon(
+                  onPressed: onContact,
+                  icon: const Icon(Icons.support_agent_outlined, size: 18),
+                  label: const Text('運営への連絡'),
+                ),
+                if (canResubmit(event, today))
+                  TextButton.icon(
+                    onPressed: onResubmit,
+                    icon: const Icon(Icons.replay_outlined, size: 18),
+                    label: const Text('再申請'),
+                  ),
+                if (active)
+                  TextButton.icon(
+                    onPressed: onWithdraw,
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
+                    icon: const Icon(Icons.visibility_off_outlined, size: 18),
+                    label: const Text('取り下げ'),
+                  ),
+              ],
             ),
           ],
         ),

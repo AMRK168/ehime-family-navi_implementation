@@ -5,10 +5,10 @@ import 'package:dio/dio.dart';
 import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/models/event.dart';
 import 'package:ehime_navi_app/models/event_submission.dart';
-import 'package:ehime_navi_app/models/lister_code.dart';
+import 'package:ehime_navi_app/models/listing_request.dart';
 import 'package:ehime_navi_app/models/user_attribute.dart';
 import 'package:ehime_navi_app/repositories/attribute_repository.dart';
-import 'package:ehime_navi_app/repositories/lister_repository.dart';
+import 'package:ehime_navi_app/repositories/business_repository.dart';
 import 'package:ehime_navi_app/repositories/submission_repository.dart';
 
 /// 申請 API の代役。呼ばれた順序と最後の申請内容を記録する。
@@ -51,40 +51,81 @@ class FakeSubmissionRepository extends SubmissionRepository {
   }
 }
 
-/// 掲載者コード API の代役。
-class FakeListerRepository extends ListerRepository {
-  FakeListerRepository() : super(Dio());
+/// 事業者・掲載管理 API の代役。[isBusiness] は `GET /me/business` の答え(redeem 成功で true になる)。
+class FakeBusinessRepository extends BusinessRepository {
+  FakeBusinessRepository({this.isBusiness = false}) : super(Dio());
 
-  final List<String> verified = [];
-  final List<({String code, String eventId, ListingPatch patch})> updates = [];
-  ApiException? verifyError;
+  bool isBusiness;
+  int meCalls = 0;
+  final List<String> redeemed = [];
+  final List<({String eventId, SchedulePatch patch})> scheduleUpdates = [];
+  final List<String> withdrawn = [];
+  final List<({String eventId, ListingRequestDraft draft})> createdRequests =
+      [];
+  ApiException? meError;
+  ApiException? redeemError;
   ApiException? listingsError;
+  ApiException? scheduleError;
   List<Event> listings = [];
+  List<ListingRequest> requests = [];
 
   @override
-  Future<ListerCode> verify(String code) async {
-    verified.add(code);
-    final error = verifyError;
+  Future<bool> me() async {
+    meCalls++;
+    final error = meError;
     if (error != null) throw error;
-    return ListerCode(code: code, valid: true);
+    return isBusiness;
   }
 
   @override
-  Future<List<Event>> myListings(String code) async {
+  Future<bool> redeem(String code) async {
+    redeemed.add(code);
+    final error = redeemError;
+    if (error != null) throw error;
+    isBusiness = true;
+    return true;
+  }
+
+  @override
+  Future<List<Event>> myListings() async {
     final error = listingsError;
     if (error != null) throw error;
     return listings;
   }
 
   @override
-  Future<Event> updateListing(
-    String code,
-    String eventId,
-    ListingPatch patch,
-  ) async {
-    updates.add((code: code, eventId: eventId, patch: patch));
+  Future<Event> updateSchedule(String eventId, SchedulePatch patch) async {
+    scheduleUpdates.add((eventId: eventId, patch: patch));
+    final error = scheduleError;
+    if (error != null) throw error;
     return listings.firstWhere((e) => e.eventId == eventId);
   }
+
+  @override
+  Future<Event> withdraw(String eventId) async {
+    withdrawn.add(eventId);
+    return listings.firstWhere((e) => e.eventId == eventId);
+  }
+
+  @override
+  Future<ListingRequest> createRequest(
+    String eventId,
+    ListingRequestDraft draft,
+  ) async {
+    createdRequests.add((eventId: eventId, draft: draft));
+    return ListingRequest(
+      requestId: 'req_${createdRequests.length}',
+      eventId: eventId,
+      type: draft.type,
+      status: 'open',
+    );
+  }
+
+  @override
+  Future<List<ListingRequest>> listRequests({String? eventId}) async => [
+    for (final r in requests)
+      if (eventId == null || r.eventId == eventId) r,
+  ];
 }
 
 /// 属性 API の代役。

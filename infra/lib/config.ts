@@ -15,6 +15,8 @@ export interface DeployConfig {
   googleGeocodingApiKey?: string;
   /** 1回の実行(収集・承認)で Google に問い合わせる回数の上限(課金の暴走防止) */
   geocodeMaxPerRun: number;
+  /** 利用者の掲載の掲載期間(承認日からの日数) */
+  listingMaxDays: number;
   /**
    * ブラウザ用の Google Maps JavaScript API キー(任意)。配信する config.js に入る。
    * ページを開いた人には見えるため、Google Cloud 側でウェブサイトの制限と API の制限を掛ける前提。未指定なら地図は案内文。
@@ -46,6 +48,8 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GEMINI_DAILY_BUDGET = 18;
 const DEFAULT_GEMINI_MIN_INTERVAL_MS = 3000;
 const DEFAULT_GEOCODE_MAX_PER_RUN = 100;
+/** 利用者の掲載の掲載期間(承認日からの日数)。実証実験の間は3か月(backend の DEFAULT_LISTING_MAX_DAYS と同じ)。 */
+const DEFAULT_LISTING_MAX_DAYS = 90;
 const DEFAULT_TABLE_PREFIX = 'ehime-navi-v2-';
 const DEFAULT_BUDGET_USD = 10;
 const MIN_ADMIN_KEY_LENGTH = 16;
@@ -113,6 +117,8 @@ export function loadDeployConfig(app: App): DeployConfig {
   const geminiMinIntervalMs = nonNegativeInt(app, 'geminiMinIntervalMs', 'GEMINI_MIN_INTERVAL_MS', DEFAULT_GEMINI_MIN_INTERVAL_MS);
 
   const geocodeMaxPerRun = nonNegativeInt(app, 'geocodeMaxPerRun', 'GEOCODE_MAX_PER_RUN', DEFAULT_GEOCODE_MAX_PER_RUN);
+  const listingMaxDays = nonNegativeInt(app, 'listingMaxDays', 'LISTING_MAX_DAYS', DEFAULT_LISTING_MAX_DAYS);
+  if (listingMaxDays < 1) throw new Error('listingMaxDays は 1 以上にしてください');
   const googleGeocodingApiKey = pick(app, 'googleGeocodingApiKey', 'GOOGLE_GEOCODING_API_KEY');
   const mapsApiKey = pick(app, 'mapsApiKey', 'MAPS_API_KEY');
   if (mapsApiKey !== undefined && !/^[A-Za-z0-9_-]+$/.test(mapsApiKey)) {
@@ -131,6 +137,7 @@ export function loadDeployConfig(app: App): DeployConfig {
     geminiMinIntervalMs,
     ...(googleGeocodingApiKey ? { googleGeocodingApiKey } : {}),
     geocodeMaxPerRun,
+    listingMaxDays,
     ...(mapsApiKey ? { mapsApiKey } : {}),
     operatorEmail: values.get('operatorEmail') as string,
     senderEmail: values.get('senderEmail') as string,

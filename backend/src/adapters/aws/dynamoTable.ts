@@ -63,7 +63,7 @@ export class DynamoTable<T extends object> implements Table<T> {
   }
 }
 
-/** テーブル名は TABLE_PREFIX + TABLE_DEFS のキー名(例: prefix + "listerCodes")。 */
+/** テーブル名は TABLE_PREFIX + TABLE_DEFS のキー名(例: prefix + "businesses")。 */
 export function createDynamoTables(prefix: string): Tables {
   const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
   return buildTables(<T extends object>(name: string, keys: KeySchema) => new DynamoTable<T>(doc, `${prefix}${name}`, keys));

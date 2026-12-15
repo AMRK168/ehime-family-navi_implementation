@@ -6,7 +6,9 @@ import * as admin from './handlers/admin.js';
 import * as attributes from './handlers/attributes.js';
 import * as auth from './handlers/auth.js';
 import * as events from './handlers/events.js';
-import * as listerCodes from './handlers/listerCodes.js';
+import * as adminBusinesses from './handlers/adminBusinesses.js';
+import * as business from './handlers/business.js';
+import * as listingRequests from './handlers/listingRequests.js';
 import * as logs from './handlers/logs.js';
 import * as myListings from './handlers/myListings.js';
 import * as recommend from './handlers/recommend.js';
@@ -46,9 +48,14 @@ const ROUTES: Route[] = [
   { method: 'DELETE', path: '/visits/:visitId', auth: 'user', handler: visits.remove },
 
   { method: 'POST', path: '/submissions', auth: 'user', handler: submissions.create },
-  { method: 'POST', path: '/lister-codes/verify', auth: 'user', handler: listerCodes.verify },
+  // 事業者(business_listing_spec_v2.md)。権限はゲスト ID で判定する。/my-listings/requests は /:eventId より先に置く。
+  { method: 'GET', path: '/me/business', auth: 'user', handler: business.me },
+  { method: 'POST', path: '/business-links/redeem', auth: 'user', handler: business.redeem },
   { method: 'GET', path: '/my-listings', auth: 'user', handler: myListings.list },
-  { method: 'PUT', path: '/my-listings/:eventId', auth: 'user', handler: myListings.update },
+  { method: 'GET', path: '/my-listings/requests', auth: 'user', handler: listingRequests.list },
+  { method: 'PUT', path: '/my-listings/:eventId/schedule', auth: 'user', handler: myListings.updateSchedule },
+  { method: 'POST', path: '/my-listings/:eventId/withdraw', auth: 'user', handler: myListings.withdraw },
+  { method: 'POST', path: '/my-listings/:eventId/requests', auth: 'user', handler: listingRequests.create },
 
   { method: 'POST', path: '/uploads/presign', auth: 'user', handler: uploads.presign },
   { method: 'PUT', path: '/attributes', auth: 'user', handler: attributes.put },
@@ -56,6 +63,13 @@ const ROUTES: Route[] = [
 
   { method: 'GET', path: '/admin/submissions', auth: 'admin', handler: admin.listSubmissions },
   { method: 'POST', path: '/admin/submissions/:id/approve', auth: 'admin', handler: admin.approve },
+  { method: 'GET', path: '/admin/businesses', auth: 'admin', handler: adminBusinesses.listBusinesses },
+  { method: 'POST', path: '/admin/businesses/:id/link-codes', auth: 'admin', handler: adminBusinesses.issueLinkCode },
+  { method: 'DELETE', path: '/admin/businesses/:id/members/:userId', auth: 'admin', handler: adminBusinesses.removeMember },
+  { method: 'POST', path: '/admin/businesses/:id/revoke', auth: 'admin', handler: adminBusinesses.revokeBusiness },
+  { method: 'GET', path: '/admin/requests', auth: 'admin', handler: adminBusinesses.listRequests },
+  { method: 'POST', path: '/admin/requests/:id/approve', auth: 'admin', handler: adminBusinesses.approveRequest },
+  { method: 'POST', path: '/admin/requests/:id/reject', auth: 'admin', handler: adminBusinesses.rejectRequest },
   { method: 'GET', path: '/admin/source-sites', auth: 'admin', handler: adminSites.list },
   { method: 'POST', path: '/admin/source-sites', auth: 'admin', handler: adminSites.create },
   { method: 'PUT', path: '/admin/source-sites/:siteId', auth: 'admin', handler: adminSites.update },

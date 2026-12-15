@@ -6,7 +6,7 @@
 
 | 区分 | リソース |
 |---|---|
-| データ | DynamoDB 10テーブル(オンデマンド、PITR 無効)。名前は `ehime-navi-v2-<キー名>` |
+| データ | DynamoDB 12テーブル(オンデマンド、PITR 無効)。名前は `ehime-navi-v2-<キー名>`。2026-12-03 に `businesses`・`businessLinks`・`listingRequests` を足し、`listerCodes` の定義をやめた(下の注) |
 | 認証 | Cognito ユーザープール(セルフサインアップ無効)+ アプリクライアント(シークレット無し、アクセストークン1時間、リフレッシュ365日) |
 | 画像 | S3(非公開)+ CloudFront(OAC、CORSヘッダ付き)。ブラウザ版アプリが署名付きURLで S3 へ直接 PUT、閲覧は CloudFront |
 | ブラウザ版アプリ | S3(非公開)+ CloudFront(OAC)。`app/build/web` があれば `cdk deploy` が中身も配信する。出力 `WebAppUrl` が公開URL |
@@ -17,6 +17,8 @@
 | 請求 | AWS Budgets: 月 $10 を実績・予測で超えたら運営メールへ通知 |
 
 作らないもの: VPC、NAT Gateway、Bedrock、WAF、カスタムドメイン、API のアクセスログ。いずれも固定費や追加課金の原因になるため。
+
+注(2026-12-03): 掲載者コードの廃止(`../docs/specs/business_listing_spec_v2.md` 4.7)で、`listerCodes` テーブルはスタックに定義しなくなった。スタックの削除ポリシーが RETAIN のため、既存の空のテーブル `ehime-navi-v2-listerCodes` は AWS に残る。不要なら手動で削除してよい。収集の Lambda(`collect`)は、権限の失効の処理のため `businesses` と `guests` も読み書きする。API の CORS で許可するヘッダーは Authorization / Content-Type だけになった。
 
 ## 前提
 
@@ -106,6 +108,7 @@ npx cdk deploy --profile ehime-navi
 | `GOOGLE_GEOCODING_API_KEY` | `googleGeocodingApiKey` | なし | **サーバー用**の Google Geocoding API キー(イベントの場所名から緯度経度を探す)。未指定なら国土地理院の住所検索だけになり、AI収集イベントの多くは地図に出ない。**ブラウザ用の Maps JavaScript API キー(`web/config.js`)とは別のキーにし、API の制限を「Geocoding API」だけにする** |
 | `MAPS_API_KEY` | `mapsApiKey` | なし | **ブラウザ用**の Google Maps JavaScript API キー(地図検索の地図表示)。配信する `config.js` に入るため、**ページを開いた人には見える**(Maps JavaScript API の仕組み上、隠せない)。Google Cloud で「ウェブサイトの制限」に `WebAppUrl`、「API の制限」に Maps JavaScript API だけを登録し、1日の上限も設定する。`GOOGLE_GEOCODING_API_KEY` と同じキーは synth で拒否する。未指定なら地図は案内文 |
 | `GEOCODE_MAX_PER_RUN` | `geocodeMaxPerRun` | `100` | 1回の実行(収集・承認)で Google に問い合わせる回数の上限(課金の暴走防止) |
+| `LISTING_MAX_DAYS` | `listingMaxDays` | `90` | 利用者の掲載の掲載期間(承認日からの日数。1以上)。`api` Lambda の環境変数になる |
 | `TABLE_PREFIX` | `tablePrefix` | `ehime-navi-v2-` | DynamoDB テーブル名の接頭辞 |
 | `BUDGET_USD` | `budgetUsd` | `10` | 請求アラートの月額上限(USD) |
 | `REMOVAL_POLICY` | `removalPolicy` | `retain` | `retain` か `destroy`(下記「削除」参照) |
@@ -192,7 +195,7 @@ npx cdk destroy --profile ehime-navi
 bin/app.ts                    エントリ。必須値の検証 → スタック生成
 lib/config.ts                 値の受け取り(-c / 環境変数)、検証、定数、dist の存在確認
 lib/ehime-navi-stack.ts       構成要素の組み立て、Outputs
-lib/constructs/data.ts        DynamoDB 10テーブル
+lib/constructs/data.ts        DynamoDB 12テーブル
 lib/constructs/auth.ts        Cognito
 lib/constructs/storage.ts     S3 + CloudFront(OAC)
 lib/constructs/functions.ts   Lambda 2本、環境変数、IAM

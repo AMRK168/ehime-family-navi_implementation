@@ -9,18 +9,11 @@ class LocalPrefs {
 
   final SharedPreferences _prefs;
 
-  static const _listerCodeKey = 'lister_code';
   static const _themeModeKey = 'theme_mode';
   static const _nicknameKey = 'nickname';
   static const _logQueueKey = 'log_queue';
   static const _userAttributeKey = 'user_attribute';
   static const _crashLogKey = 'crash_log';
-
-  /// 掲載者コード(`LISTER-XXXX-XXXX`)。未登録なら null。
-  String? get listerCode => _prefs.getString(_listerCodeKey);
-  Future<void> setListerCode(String code) =>
-      _prefs.setString(_listerCodeKey, code);
-  Future<void> removeListerCode() => _prefs.remove(_listerCodeKey);
 
   /// `light` / `dark`。未設定なら null。
   String? get themeMode => _prefs.getString(_themeModeKey);

@@ -4,6 +4,10 @@ import 'dart:typed_data';
 import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/features/submission/picked_image.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
+import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_schedule.dart';
+import 'package:ehime_navi_app/models/event_submission.dart';
+import 'package:ehime_navi_app/models/price_band.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,16 +17,30 @@ import '../support/harness.dart';
 
 const _phone = '089-123-4567';
 
-Future<bool> _submit(ProviderContainer c, {PickedImage? image}) => c
+final _draft = EventDraft(
+  title: '朝市',
+  startDate: DateTime(2026, 12, 5),
+  endDate: DateTime(2026, 12, 13),
+  locationName: '松山城',
+  description: '説明',
+  priceBand: PriceBand.upTo1000,
+  hours: const EventHours.daily([TimeSlot(open: '10:00', close: '17:00')]),
+  closedDates: [DateTime(2026, 12, 8)],
+  hoursNote: ' 最終受付は16:30 ',
+);
+
+Future<bool> _submit(
+  ProviderContainer c, {
+  PickedImage? image,
+  String? previousEventId,
+}) => c
     .read(submitControllerProvider.notifier)
     .submit(
-      title: '朝市',
-      startDate: DateTime(2026, 11, 3, 9),
-      locationName: '松山城',
-      description: '説明',
+      draft: _draft,
       phone: _phone,
       phonePublishAllowed: false,
       image: image,
+      previousEventId: previousEventId,
     );
 
 Future<(TestHarness, FakeSubmissionRepository)> _setup() async {
@@ -50,6 +68,47 @@ void main() {
     expect(repo.submitted!.applicantContact, _phone);
     expect(repo.submitted!.phonePublishAllowed, isFalse);
     expect(h.container.read(submitControllerProvider).phase, SubmitPhase.done);
+  });
+
+  test('送る内容: 日付は YYYY-MM-DD だけ、料金帯・時間・お休み・時間の補足を含む', () async {
+    final (h, repo) = await _setup();
+    expect(await _submit(h.container), isTrue);
+    expect(repo.submitted!.toJson(), {
+      'eventDraft': {
+        'title': '朝市',
+        'startDate': '2026-12-05',
+        'endDate': '2026-12-13',
+        'locationName': '松山城',
+        'description': '説明',
+        'priceBand': 'upTo1000',
+        'hours': {
+          'mode': 'daily',
+          'slots': [
+            {'open': '10:00', 'close': '17:00'},
+          ],
+        },
+        'closedDates': ['2026-12-08'],
+        'hoursNote': '最終受付は16:30',
+      },
+      'applicantContact': _phone,
+      'phonePublishAllowed': false,
+    });
+  });
+
+  test('再申請: previousEventId を送り、成功したら再申請の状態を消す', () async {
+    final (h, repo) = await _setup();
+    h.container
+        .read(resubmitSourceProvider.notifier)
+        .set(
+          const Event(
+            eventId: 'evt_old',
+            title: '朝市',
+            source: EventSource.userSubmitted,
+          ),
+        );
+    expect(await _submit(h.container, previousEventId: 'evt_old'), isTrue);
+    expect(repo.submitted!.toJson()['previousEventId'], 'evt_old');
+    expect(h.container.read(resubmitSourceProvider), isNull);
   });
 
   test('電話番号はログにも SharedPreferences にも残らない', () async {

@@ -16,13 +16,13 @@
 4. `specs/coding_guidelines_v2.md` / `specs/design_spec_v2.md`
 5. `specs/analysis_as_is.md`(現状記録。要件ではない)
 
-事業者アカウント・料金・開催日程・掲載期間の変更(2026-12-03〜、打ち合わせ中)は `specs/business_listing_spec_v2.md` にまとめている。各仕様書に反映するまでは、その文書の決定事項が 2〜4 より優先する。
+事業者アカウント・料金・開催日程・掲載期間の変更(2026-12-03)は `specs/business_listing_spec_v2.md` にまとめている。この仕様は確定・実装済みで、内容は本書(第3章 D1・D3、5.1、第6章、第10章 No.36〜43)と各仕様書に反映した。
 
 ## 2. 目的とスコープ
 
 実証実験(約6ヶ月)向けの「検証装置」を作る。検証する問いは `measurement_spec_v2.md` の Q1〜Q5。
 
-**作る(Phase 1)**: ゲスト自動ログイン、ホーム/検索4種、イベント詳細(予約・来訪記録)、スケジュール/予約一覧、イベント掲載申請、承認コード登録、掲載管理、封鎖ページ2種(LINE/Instagram誘導)、設定、利用者属性、行動ログ計測、イベント自動収集(Gemini)、運営用API。
+**作る(Phase 1)**: ゲスト自動ログイン、ホーム/検索4種、イベント詳細(予約・来訪記録)、スケジュール/予約一覧、イベント掲載申請、承認コード登録(2026-12-03 に事業者アカウント方式へ変更。D1)、掲載管理、封鎖ページ2種(LINE/Instagram誘導)、設定、利用者属性、行動ログ計測、イベント自動収集(Gemini)、運営用API。
 
 **作らない**: ポイント、チェックイン/QR読取、発信権、SNS(LocaLens)実機能、チャット/グループ実機能、事業者ダッシュボード、Instagram連携、通知のフル実装、アカウント種別、Mock層・Mock/本番切替フラグ。封鎖機能は「バックエンド機構を持たない」こと(S-12/S-13はAPIを呼ばない)。
 
@@ -30,15 +30,15 @@
 
 | # | 項目 | 決定 | 変更が必要なら |
 |---|---|---|---|
-| D1 | 承認状態の管理 | 承認コード方式(端末に掲載者コードを保存して判定) | screen_spec 7章 未確定1 |
+| D1 | 承認状態の管理 | 事業者アカウント方式(2026-12-03 変更。旧: 承認コード方式)。運営が申請を承認すると、申請したゲストに事業者の権限が付く。権限はサーバーがログイン情報のゲストIDだけで判定する。端末を増やすときは引き継ぎコード(`business_listing_spec_v2.md` 4章) | screen_spec 7章 未確定1 |
 | D2 | Phase 2(SNS/チャット) | 今回は作らない。封鎖ページのみ | 未確定2 |
-| D3 | 掲載管理タブの出現 | **コード登録成功後**に出現(申請完了時点では出さない) | 未確定3 |
+| D3 | 掲載管理タブの出現 | **`GET /me/business` が `isBusiness: true` を返したとき**に出現(2026-12-03 変更。申請完了時点では出さず、承認の後に出る) | 未確定3 |
 | D4 | 連絡先電話番号 | **必須**(screen_spec 1章/5章の「任意」は誤記。S-09・backend・contract に統一) | — |
 | D5 | AI推薦の方式 | サーバー側ルールベース(開催日の近さ・カテゴリ一致・情報完全度・ユーザー掲載優遇)。個人情報は使わず、任意の匿名属性(興味カテゴリ)のみ加点に使う。LLMは推薦には使わない | 精度が足りなければ実験中に改善 |
 | D6 | デザイン | `docs/specs/design/app_theme_reference.dart` を `app/lib/app/theme.dart` に移植。紫×コーラル、標準 NavigationBar(高さ90) | design_spec 6.5 |
 | D7 | 収集AI | Gemini(AWS外)。モデルIDは環境変数 `GEMINI_MODEL`(既定 `gemini-3.5-flash-lite`。2026-12 に `gemini-3.5-flash` から変更。development-log 3.11)。Bedrock・VPC・NAT は使わない | backend_spec 8.5.6 |
 | D8 | 画像配信 | S3 + CloudFront(OAC)。`imageUrl = ASSET_BASE_URL + "/" + imageKey` | — |
-| D9 | API Gateway | HTTP API + JWT Authorizer(Cognito)。`/auth/*` と `/admin/*` は Authorizer なし。ブラウザ版のため CORS を許可(オリジン `*`、Authorization / Content-Type / X-Lister-Code) | — |
+| D9 | API Gateway | HTTP API + JWT Authorizer(Cognito)。`/auth/*` と `/admin/*` は Authorizer なし。ブラウザ版のため CORS を許可(オリジン `*`、Authorization / Content-Type。X-Lister-Code は 2026-12-03 に廃止) | — |
 | D10 | 対象プラットフォーム | **ブラウザ専用(Flutter Web)**。Android / iOS 向けの設定・コードは持たない(スマホアプリ版は作らない)。PC幅では中央の縦長カラム(最大600px)に収める | 2026-11-09 にプロジェクトオーナーが決定(スマホアプリ版は作らない) |
 | D11 | Web配信 | S3(非公開)+ CloudFront(OAC)。`app/build/web` があれば `cdk deploy` が一緒にアップロード | — |
 
@@ -81,15 +81,15 @@
 | S-06 | イベント詳細 | 詳細表示、天気ヒントは対象外(天気APIは今回未採用)、家族に共有トグル+共有QR、予約BottomSheet(DatePicker、掲載期限まで)、「行ってきた」(登録/取消、本人のみ非公開)、**AI収集イベントは出典リンク+AI注釈を常時表示**、`missingFields` は「—」表示、ユーザー掲載は注釈なし(掲載者が許可した場合のみ電話表示) |
 | S-07 | スケジュール | 予約済みイベントをカレンダー表示。予約すると自動反映 |
 | S-08 | 予約一覧 | 一覧とキャンセル(カレンダーからも除外) |
-| S-09 | EventSubmitScreen | イベント名・日時・場所・説明(必須)、画像(任意、presign→S3直PUT)、連絡先電話(必須+注記)、電話掲載可否ラジオ(必須)、申請→完了表示、「コードを登録」導線 |
-| S-10 | CodeRegisterSheet | コード入力 → `/lister-codes/verify` → 成功で端末保存し掲載管理タブを出す |
-| S-11 | MyListingsScreen | `/my-listings`(`X-Lister-Code`)、編集(タイトル・日時・場所・説明)。403ならコード削除しタブを隠す |
+| S-09 | EventSubmitScreen | イベント名・開始日/終了日(日付のみ)・場所・説明(必須)、開催時間(毎日同じ/曜日ごと/未定、1日2つまで)、お休みの日、時間の補足(60字以内)、参加費の料金帯(必須)、「掲載は承認から3か月まで」の注意、画像(任意、presign→S3直PUT)、連絡先電話(必須+注記)、電話掲載可否ラジオ(必須)、申請→完了表示。掲載管理の「再申請」からは前回の内容を入れて開く |
+| S-10 | (廃止) | 2026-12-03 に廃止。引き継ぎコードの入力は S-14 |
+| S-11 | MyListingsScreen | `/my-listings`(ゲストIDで判定)。各掲載に「日程・お休みを変更」(すぐ反映)、「運営への連絡」(変更の申請/相談と履歴)、「取り下げ」、残り14日以内または終了後は「再申請」。403なら権限を取り直してタブを隠す |
 | S-12 | GroupLockedScreen | 準備中表示+「LINEを開く」。**APIを呼ばない**(計測ログのみ) |
 | S-13 | LocaLensLockedScreen | 準備中表示+「Instagramを開く」。**APIを呼ばない**(計測ログのみ) |
-| S-14 | SettingsScreen | テーマ(ライト/ダーク)、ニックネーム(端末内のみ)、属性設定への導線、掲載者コード登録/削除、アプリ情報(バージョン・ライセンス・クラッシュログ・プライバシーポリシー)、データリセット |
+| S-14 | SettingsScreen | テーマ(ライト/ダーク)、ニックネーム(端末内のみ)、属性設定への導線、「事業者の引き継ぎ」(引き継ぎコード `LINK-XXXX-XXXX` の入力。`POST /business-links/redeem`)、アプリ情報(バージョン・ライセンス・クラッシュログ・プライバシーポリシー)、データリセット |
 | S-15 | UserAttributeScreen | 家族構成・年代・愛媛県市町村・興味カテゴリ。全て任意の選択式。保存で `PUT /attributes`。掲載申請の連絡先とは一切結合しない |
 
-タブ構成: ホーム / スケジュール / グループ(封鎖) / LocaLens(封鎖) / イベント掲載 / [掲載管理=コード登録後のみ]。
+タブ構成: ホーム / スケジュール / グループ(封鎖) / LocaLens(封鎖) / イベント掲載 / [掲載管理=`GET /me/business` が true のときのみ]。
 
 ### 5.2 計測(measurement_spec_v2.md)
 - `core/analytics/` に集約。`log(eventType, payload)`、バッチ送信(10件または30秒、アプリ停止時にflush)、失敗時はローカルキューに保持して再送。
@@ -100,24 +100,25 @@
 - API: 契約の全エンドポイント+第6章の追加分。
 - イベント収集: `SourceSites` の `enabled=true` を対象に1日1回。`feed`(iCal直接解析、RSS/Atomは本文化してGemini)、`html`(本文抽出 → Gemini構造化出力)。8.5.7の4段構え(スキーマ、除外基準、0件許可、サーバー検証)を実装。ページ内容ハッシュが前回と同じならスキップ。robots.txt を尊重。一部サイトが失敗しても継続。実行結果を `CollectionRuns` と `SourceSites.lastResult` に記録。
 - 位置情報: 収集イベントの `locationName` は Google Geocoding API(キーは環境変数 `GOOGLE_GEOCODING_API_KEY`)で緯度経度を補完する。キーが無い・使えないときだけ国土地理院の住所検索(厳格版)にフォールバックする。取得の基準・保存期間は10章の No.24〜26。
-- 運営用API: 申請一覧・承認(コード発行+イベント公開+電話番号の掲載可否反映)・収集元サイトCRUD(`permissionType` 必須)。`X-Admin-Key` で保護。
+- 運営用API: 申請一覧・承認(イベント公開+申請したゲストに事業者の権限+電話番号の掲載可否反映。2026-12-03 にコード発行から変更)・事業者と引き継ぎコード・掲載者からの連絡の処理・収集元サイトCRUD(`permissionType` 必須)。`X-Admin-Key` で保護。
 
 ## 6. 契約の補足・変更(`api_contract_v2.md` への追記。本書が優先)
 
-1. **Event に任意項目を追加**: `createdAt`、`contactPhone`(`phonePublishAllowed=true` の掲載のみ)、`submissionStatus`(`/my-listings` のみ)。`latitude/longitude/startDate/endDate/description/locationName/imageUrl` は null 可(`completeness=partial` 用)。
+1. **Event に任意項目を追加**: `createdAt`、`contactPhone`(`phonePublishAllowed=true` の掲載のみ)、`priceBand`(`free|upTo1000|upTo3000|over3000|unknown`)、`hours`(`{mode:'unknown'}` / `{mode:'daily', slots}` / `{mode:'weekly', days:{sun..sat}}`)、`closedDates`(`YYYY-MM-DD[]`)、`hoursNote`(2026-12-03 追加)。`/my-listings` のみ `submissionStatus`(`published|withdrawn`)・`approvedAt`・`expiresAt`・`expired`。`latitude/longitude/startDate/endDate/description/locationName/imageUrl` は null 可(`completeness=partial` 用)。
 2. **`GET /events` の追加クエリ**: `sort=startDate|newest`(既定 `startDate` 昇順)。`dateFrom/dateTo` 指定が無い場合は**終了済みイベントを除外**する。`keyword` は空白区切りの AND、title/description/locationName/category を対象に全角半角・大小文字を正規化して部分一致。`bbox` は緯度経度が null のイベントを除外。
 3. **backend_spec 4章のAPI一覧に追加**: `/visits`(GET/POST/DELETE)、`/uploads/presign`。
 4. **ページング**: `cursor` は不透明文字列(実装はオフセットのbase64)。`limit` 既定20、最大50。
 5. **`POST /logs`**: 1回最大50件。`eventType` は measurement_spec 2.1 の一覧のみ受け付け、他は `VALIDATION_ERROR`。応答は `202`。
 6. **運営用API**:
    - `GET /admin/submissions?status=` → `data: Submission[]`(連絡先を含む。運営確認用)
-   - `POST /admin/submissions/{id}/approve` → `data: { submissionId, status: "published", eventId, listerCode }`
+   - `POST /admin/submissions/{id}/approve`(任意で `businessId` / `businessName` / `latitude`・`longitude`)→ `data: { submissionId, status: "published", eventId, businessId, businessCreated, expiresAt, endDate, endDateClamped, latitude, longitude }`(2026-12-03 変更。`listerCode` は廃止)
+   - 事業者・連絡: `GET /admin/businesses`、`POST /admin/businesses/{id}/link-codes`、`DELETE /admin/businesses/{id}/members/{userId}`、`POST /admin/businesses/{id}/revoke`、`GET /admin/requests?status=`、`POST /admin/requests/{id}/approve|reject`(任意で `note`)
    - `GET/POST/PUT/DELETE /admin/source-sites`。POST は `name, url, fetchType, permissionType` 必須。
    - 認証ヘッダ: `X-Admin-Key`。不一致は `403 FORBIDDEN`。
-7. **掲載者コード形式**: `LISTER-XXXX-XXXX`(紛らわしい文字 0/O/1/I を除く英数字)。`/lister-codes/verify` は失効コードを `404 NOT_FOUND`。
+7. **引き継ぎコード形式**(2026-12-03 変更。掲載者コードは廃止): `LINK-XXXX-XXXX`(紛らわしい文字 0/O/1/I を除く英数字)。運営が事業者ごとに発行し、72時間・1回限り。`POST /business-links/redeem` は無効・期限切れ・使用済みを `404 NOT_FOUND`、60分に5回失敗すると `429 RATE_LIMITED`。
 8. **ローカル専用**: `PUT /_local/upload/{imageKey}` と `GET /_local/files/{imageKey}`(presign のローカル代替)。本番には存在しない。
-9. **予約**: `reservedDate` はイベントの開催期間内かつ `displayDeadline` 以内であること。違反は `400 VALIDATION_ERROR`。
-10. **認証エラー**: トークン不備は `401 UNAUTHORIZED`。`X-Lister-Code` 不備は `403 FORBIDDEN`。
+9. **予約**: `reservedDate` はイベントの開催日(開催期間内で、曜日ごとの時間がある日、`closedDates` に無い日)かつ `displayDeadline` 以内であること。違反は `400 VALIDATION_ERROR`。`GET /reservations` の各予約に `dayClosed`(予約の後にお休み・取り下げ・掲載期間切れになったら true)。
+10. **認証エラー**: トークン不備は `401 UNAUTHORIZED`。掲載管理の API で事業者のメンバーでなければ `403 FORBIDDEN`、他の事業者のイベントは `404 NOT_FOUND`(`X-Lister-Code` は 2026-12-03 に廃止)。
 
 ## 7. 非機能要件
 
@@ -133,7 +134,7 @@
 
 1. `backend` で `npm run build`(型検査)が通り、`npm run dev` で起動して契約の全エンドポイントがローカルで動く。
 2. `app` で `flutter analyze` が警告ゼロ。全ファイル400行以内。
-3. ローカルAPIに対して、ゲスト発行 → 検索 → 予約 → 来訪記録 → 掲載申請 → 運営承認 → コード検証 → 掲載編集 の一連が通る。
+3. ローカルAPIに対して、ゲスト発行 → 検索 → 予約 → 来訪記録 → 掲載申請 → 運営承認 → 掲載管理(日程の変更・運営への連絡)の一連が通る(2026-12-03 変更。旧: コード検証 → 掲載編集)。
 4. 重複予約が `409 DUPLICATE_RESERVATION`、必須欠落が `400 VALIDATION_ERROR`、無効トークンが `401` になる。
 5. 電話番号は `phonePublishAllowed=false` の公開イベントとログに現れない。
 6. `infra` の `cdk synth` が通る(デプロイはユーザー作業)。
@@ -157,7 +158,7 @@
 |---|---|
 | 1 | `POST /uploads/presign` は任意の `contentLength`(1〜5MB)を受け付け、渡された場合のみ署名条件にする。画像形式は jpeg / png / webp |
 | 2 | `POST /admin/submissions/{id}/approve` は任意の `latitude` / `longitude`(愛媛県の範囲内、両方指定のみ)を受け付ける。無ければ Google Geocoding(無ければ国土地理院)で補完し、失敗しても承認は成功(座標は null)。応答 `data` に `latitude` / `longitude` を含む |
-| 3 | 承認では常にコードを発行する(`issueCode` は参照しない)。承認後のイベントの `category` は `other` |
+| 3 | 承認では常にコードを発行する(`issueCode` は参照しない。2026-12-03 にコードは廃止、No.38)。承認後のイベントの `category` は `other` |
 | 4 | カテゴリ値: festival / exhibition / experience / market / performance / workshop / nature / food / sports / other。年代: 10s〜50s, 60s+。子の年齢帯: 0-3, 4-6, 7-12, 13-18。市町村は愛媛県の20市町の識別子(`backend/src/core/constants.ts`) |
 | 5 | 収集の定例語チェックはタイトルに「時間・受付・窓口・毎週・随時・平日・営業・開館」等を含むものを除外する。正当なタイトルが落ちる場合があるため、実験中に収集ログで確認して調整する |
 | 6 | iCal の `RRULE` を持つ定例イベントは収集対象外。robots.txt の取得失敗は「取得しない」側に倒す |
@@ -190,3 +191,11 @@
 | 33 | 地図でルートを見る: イベント詳細の「場所」の下にボタンを置き、Google マップの公式 URL(`https://www.google.com/maps/dir/?api=1&destination=…`)を開く。出発地は指定せず、現在地からのルートを表示させる。目的地は「場所名 + place_id」→「緯度,経度」→「愛媛県 + 場所名」の順で決める。場所も座標も無ければボタンを出さない。そのため API の出力に `placeId` を追加(規約上、期限なしで保存・利用可) |
 | 34 | LocaLens(準備中)から Instagram への投稿: ボタンで投稿に載せるイベント(任意)を選ぶ画面を出す。予約中・「行ってきた」のイベントを最上位(記録の新しい順)に、その下に開催中・近日のイベント(50件まで)を並べ、名前・場所でしぼりこめる。選ぶと投稿文(書き出し「行ってきました / 行く予定です / 行ってみたい」、イベント名、日時、場所、任意で説明、ハッシュタグ #えひめファミリーナビ #愛媛イベント #市町名 #子連れお出かけ)を編集でき、「文章をコピーしてInstagramを開く」でクリップボードにコピーして、スマホは `instagram://camera`(新規投稿画面。非公式)、PC は Web 版を開く。Instagram は他アプリからの投稿文の入力を受け付けないため、利用者が貼り付ける。アプリの URL は入れない。`alt_app_launch` に `withEvent` / `postKind` / `eventId` を記録する。API の出力に `municipality` を追加 |
 | 35 | イベント詳細の「このイベントを共有」に「Instagramに投稿」を置く(すべてのイベントに共通)。押した時点でそのイベントの投稿文(説明入り。書き出しは行ってきた / 予約中 / それ以外で自動で選ぶ)をコピーし、No.34 と同じ方法で Instagram の投稿画面を開く。イベントを選ぶ画面は挟まない。`event_shared`(target = instagram、postKind)を記録する |
+| 36 | 料金帯とおすすめの補助点(2026-12-03。`business_listing_spec_v2.md` 2章): イベントに `priceBand`(free 体験無料 / upTo1000 〜1,000円 / upTo3000 〜3,000円 / over3000 3,000円〜 / unknown 料金不明)を持つ。大人・子ども共通の1人あたりの参加費の目安。申請では unknown 以外から必ず選ぶ。AI 収集のイベントは常に unknown。詳細の「料金」の行に「料金は目安です。参加の前に、主催者へ予約・確認の連絡をしてください」を添える。おすすめでは No.21 の100点とは別に補助点(free 5 / upTo1000 3 / upTo3000 1 / over3000 0 / unknown 2。`backend/src/core/price.ts` の `PRICE_POINTS`)を足す。最大5点で、興味カテゴリの一致(15点)の3分の1。利用者には見せず、おすすめの理由にも出さない |
+| 37 | 開催日程(期間・時間・お休み)と開催日の判定(2026-12-03。同 3章): ユーザー掲載の `startDate` / `endDate` は日付だけ。開催時間 `hours`(未定 / 毎日同じ / 曜日ごと。1日2つまで、重ならない、日をまたがない)、お休み `closedDates`、時間の補足 `hoursNote`(60字以内)を持つ。開催日は「期間内」「曜日ごとならその曜日に時間がある」「`closedDates` に無い」のすべてを満たす日。判定は `backend/src/core/schedule.ts`(`isOpenDay` / `nextOpenDay`)にまとめ、予約・「行ける日」順の並び・日付検索・おすすめの開催日の近さで使う。予約のカレンダーはお休みの日を選べない(サーバーも400)。予約の後にお休みになった日は、予約一覧に「この日はお休みになりました」と出す(`dayClosed`)。一覧カードは、今日が期間内で開催日でなければ「本日休み」。祝日の一覧は持たない(休む祝日は `closedDates` に入れる)。AI 収集は日付だけ・時間 unknown のまま。旧い申請画面の申請(日時あり・料金なし)は、承認のときに日付と「毎日同じ時間」に直し、料金帯を unknown にする |
+| 38 | 事業者アカウントと権限の判定(2026-12-03。同 4章): 掲載者コード(`listerCodes`・`/lister-codes/verify`・`X-Lister-Code`・S-10)は廃止。運営が申請を承認すると、申請したゲストが事業者(`businesses`)のメンバーになる。承認のボディで `businessId`(既存の事業者に追加)/ `businessName`(新しい事業者の名前)を指定できる。指定が無く、申請者がすでに事業者のメンバーなら、その事業者にする。イベントには `ownerBusinessId` を記録する(API では出さない)。権限の判定はログイン情報のゲストID(JWT の `sub`)だけで行い、アプリが送る値は使わない。メンバーでなければ `403`、他の事業者のイベント・AI 収集のイベント・存在しないイベントは、どれも同じ `404`。アプリは `GET /me/business` が true のときだけ掲載管理タブを出す。スモークテスト(`backend/scripts/smokeBusiness.ts`)で、他の事業者のイベントへの日程の変更・取り下げ・連絡がすべて404になり、一覧や連絡の履歴にも出ないことを確かめる |
+| 39 | 掲載者ができること・運営への連絡(2026-12-03。同 5・6章): すぐ反映するのは、開催期間を縮める・開催時間を変える・お休みを足す/外す(`PUT /my-listings/{id}/schedule`)と取り下げ。期間を延ばす・開催日を移す、料金・タイトル・場所・説明・時間の補足の変更は「運営への連絡」の変更の申請(`POST /my-listings/{id}/requests` type=change)で、運営が承認すると反映する。相談(type=consult、1000字以内)も同じ窓口。送ると運営にメールが届き、返事は運営から電話で行う。状態は open(確認中)/ applied(反映済み)/ rejected(見送り)/ answered(回答済み)で、掲載管理で履歴を見られる |
+| 40 | 引き継ぎコード(2026-12-03。同 4.4): 端末を増やす・変えるときは、運営が `POST /admin/businesses/{id}/link-codes` で `LINK-XXXX-XXXX`(0/O/1/I を除く)を発行する。72時間・1回限り。設定の「事業者の引き継ぎ」で入力すると、その端末のゲストがメンバーに加わる。ゲストごとに、最初の失敗から60分の間に5回失敗すると、その60分が過ぎるまで429。運営はメンバーを外せる(`DELETE /admin/businesses/{id}/members/{userId}`) |
+| 41 | 掲載期間3か月と取り下げ(2026-12-03。同 7章): `expiresAt` = 承認日(JST)+ `LISTING_MAX_DAYS`(既定90。CDK context `listingMaxDays`)。承認のとき終了日が上限を超えていれば上限に縮め(応答 `endDateClamped`)、開始日が上限より後なら400。申請画面に「掲載は承認から3か月まで」と出す。残り14日以内と終了後は、掲載管理に前回の内容を入れた「再申請」(`previousEventId` つき)を置く。期間を過ぎた掲載と取り下げた掲載は非公開にし、データは残す。取り下げは運営にもメールで知らせる |
+| 42 | 権限の失効1年と連絡先の削除(2026-12-03。同 4.5): 毎日の収集の後に `businessSweep` が動き、メンバーの `lastSeenAt` の最新から365日を過ぎた事業者は、メンバーを空にして `revoked` にし、連絡先(`contactPhone`)を消す。掲載イベントのデータは残す。収集の Lambda は `businesses` と `guests` を読み書きする |
+| 43 | 計測の `isBusiness`(2026-12-03。同 4.6): ログを受け取るとき、送ったゲストが事業者のメンバーなら `isBusiness: true` を付けて保存し、実証実験の集計から外す。ログの種類 `lister_code_registered` は `business_linked`(引き継ぎコードで端末を事業者に加えた)に置き換えた |

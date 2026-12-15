@@ -4,7 +4,6 @@ import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/api/api_error.dart';
 import '../../core/session/session_providers.dart';
-import '../../core/storage/prefs_providers.dart';
 import '../../models/event.dart';
 import '../../models/event_submission.dart';
 import '../../repositories/repository_providers.dart';
@@ -33,15 +32,14 @@ class SubmitController extends Notifier<SubmitState> {
   }
 
   /// 申請を送る。送信中の再呼び出しは無視する(二重送信防止)。成功したら true。
+  /// [draft] の imageKey は無視し、[image] があればアップロードして得たものを使う。
+  /// [previousEventId] は再申請の元のイベント。成功したら再申請の状態を消す。
   Future<bool> submit({
-    required String title,
-    required DateTime startDate,
-    DateTime? endDate,
-    required String locationName,
-    required String description,
+    required EventDraft draft,
     required String phone,
     required bool phonePublishAllowed,
     PickedImage? image,
+    String? previousEventId,
   }) async {
     if (state.phase == SubmitPhase.submitting) return false;
     state = const SubmitState(phase: SubmitPhase.submitting);
@@ -61,22 +59,17 @@ class SubmitController extends Notifier<SubmitState> {
       }
       await repository.submit(
         EventSubmission(
-          eventDraft: EventDraft(
-            title: title,
-            startDate: startDate,
-            endDate: endDate,
-            locationName: locationName,
-            description: description,
-            imageKey: imageKey,
-          ),
+          eventDraft: draft.withImageKey(imageKey),
           applicantContact: phone,
           phonePublishAllowed: phonePublishAllowed,
+          previousEventId: previousEventId,
         ),
       );
       ref.read(analyticsProvider).log(AnalyticsEvents.submissionCompleted, {
         AnalyticsKeys.hasImage: image != null,
         AnalyticsKeys.phonePublishAllowed: phonePublishAllowed,
       });
+      ref.read(resubmitSourceProvider.notifier).clear();
       state = const SubmitState(phase: SubmitPhase.done);
       return true;
     } on Object catch (e) {
@@ -94,10 +87,20 @@ final submitControllerProvider = NotifierProvider<SubmitController, SubmitState>
   SubmitController.new,
 );
 
-/// 自分の掲載イベント(S-11)。掲載者コードが変わると取り直す。
-/// `FORBIDDEN`(コード失効)は画面側でコードを消して隠す。
-final myListingsProvider = FutureProvider<List<Event>>((ref) async {
-  final code = ref.watch(listerCodeProvider);
-  if (code == null) return const [];
-  return ref.watch(listerRepositoryProvider).myListings(code);
-});
+/// 再申請の元のイベント(掲載管理の「再申請」で入る)。null なら通常の申請。
+/// 申請フォームはこれを見て、タイトル・場所・説明・料金・時間・時間の補足をコピーする(日付はコピーしない)。
+class ResubmitSourceNotifier extends Notifier<Event?> {
+  @override
+  Event? build() {
+    ref.watch(currentUserIdProvider);
+    return null;
+  }
+
+  void set(Event event) => state = event;
+
+  void clear() => state = null;
+}
+
+final resubmitSourceProvider = NotifierProvider<ResubmitSourceNotifier, Event?>(
+  ResubmitSourceNotifier.new,
+);

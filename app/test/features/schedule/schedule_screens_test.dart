@@ -3,6 +3,8 @@ import 'package:ehime_navi_app/app/main_navigation_providers.dart';
 import 'package:ehime_navi_app/features/schedule/reservation_list_screen.dart';
 import 'package:ehime_navi_app/features/schedule/schedule_providers.dart';
 import 'package:ehime_navi_app/features/schedule/schedule_screen.dart';
+import 'package:ehime_navi_app/features/schedule/widgets/reservation_tile.dart';
+import 'package:flutter/material.dart';
 import 'package:ehime_navi_app/models/reservation.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:ehime_navi_app/repositories/reservation_repository.dart';
@@ -73,6 +75,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('この日の予約はありません'), findsOneWidget);
+  });
+
+  testWidgets('予約一覧: お休みになった日の予約に案内を出す', (tester) async {
+    final h = await TestHarness.create(
+      overrides: [
+        reservationsProvider.overrideWith(
+          (ref) async => [
+            reservations.first,
+            Reservation(
+              reservationId: 'r3',
+              eventId: 'evt_r3',
+              eventTitle: '休みになった催し',
+              reservedDate: todayDate.add(const Duration(days: 2)),
+              status: 'active',
+              dayClosed: true,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(h.app(const ReservationListScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('休みになった催し'), findsOneWidget);
+    expect(find.text(ReservationTile.dayClosedMessage), findsOneWidget, reason: '1件だけ');
+    final text = tester.widget<Text>(find.text(ReservationTile.dayClosedMessage));
+    expect(
+      text.style?.color,
+      Theme.of(tester.element(find.text('休みになった催し'))).colorScheme.error,
+    );
   });
 
   testWidgets('予約一覧: キャンセルの確認 → cancel → reservation_cancelled', (tester) async {

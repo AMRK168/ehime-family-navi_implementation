@@ -1,9 +1,13 @@
+import { findBusinessOf } from '../businessAuth.js';
 import type { AuthedCtx } from '../context.js';
 import { parseDraft } from '../eventFields.js';
 import { badRequest, ok, type ApiResponse } from '../http.js';
 import { newId } from '../ids.js';
+import { notifyOperator } from '../operatorMail.js';
+import { PRICE_LABELS } from '../price.js';
+import { closedLabel, hoursLabel } from '../schedule.js';
 import type { Submission } from '../types.js';
-import { asObject, reqBoolean, reqString } from '../validation.js';
+import { asObject, optString, reqBoolean, reqString } from '../validation.js';
 
 // 掲載申請。連絡先は申請(submissions)と運営メールにだけ置く。属性・ログとは結合しない。
 
@@ -19,16 +23,19 @@ function parsePhone(raw: string): string {
 
 function mailSummary(s: Submission): { subject: string; body: string } {
   const d = s.eventDraft;
-  const oneLine = (t: string) => t.replace(/[\r\n]+/g, ' ');
   return {
-    subject: `[えひめファミリーナビ] 掲載申請: ${oneLine(d.title)}`.slice(0, 200),
+    subject: `${s.previousEventId ? '再申請' : '掲載申請'}: ${d.title}`,
     body: [
       '新しい掲載申請が届きました。',
       '',
       `申請ID: ${s.submissionId}`,
       `受付日時: ${s.createdAt}`,
+      ...(s.previousEventId ? [`再申請(元のイベント): ${s.previousEventId}`] : []),
       `イベント名: ${d.title}`,
-      `開催: ${d.startDate} 〜 ${d.endDate}`,
+      `開催期間: ${d.startDate} 〜 ${d.endDate}`,
+      `時間: ${hoursLabel(d.hours)}${d.hoursNote ? `(${d.hoursNote})` : ''}`,
+      `お休み: ${closedLabel(d)}`,
+      `料金(1人あたり): ${PRICE_LABELS[d.priceBand]}`,
       `場所: ${d.locationName}`,
       `説明: ${d.description}`,
       `画像: ${d.imageKey ?? 'なし'}`,
@@ -36,7 +43,7 @@ function mailSummary(s: Submission): { subject: string; body: string } {
       `連絡先電話番号(運営確認用): ${s.applicantContact}`,
       `電話番号の掲載: ${s.phonePublishAllowed ? '許可する' : '許可しない'}`,
       '',
-      '承認は POST /admin/submissions/{id}/approve で行ってください。',
+      '承認は POST /admin/submissions/{id}/approve で行ってください(申請したアカウントに事業者の権限が付きます)。',
     ].join('\n'),
   };
 }
@@ -53,15 +60,17 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
     submittedByUserId: c.userId,
     createdAt: new Date().toISOString(),
   };
+  // 再申請(掲載管理の「再申請」)。元のイベントが自分の事業者のものなら記録する(運営の確認の参考。権限の判定には使わない)。
+  const previous = optString(body, 'previousEventId', 100);
+  if (previous) {
+    const owner = await findBusinessOf(c.deps.tables, c.userId);
+    const prevEvent = owner ? await c.deps.tables.events.get(previous) : undefined;
+    if (owner && prevEvent?.ownerBusinessId === owner.businessId) submission.previousEventId = previous;
+  }
   await c.deps.tables.submissions.put(submission);
 
   // メール送信に失敗しても申請の保存は成功扱い(取りこぼし防止)。連絡先をログに出さない。
-  try {
-    const { operatorEmail, senderEmail } = c.deps.config;
-    if (!operatorEmail || !senderEmail) throw new Error('OPERATOR_EMAIL / SENDER_EMAIL が未設定です');
-    await c.deps.mailer.send({ to: operatorEmail, from: senderEmail, ...mailSummary(submission) });
-  } catch (err) {
-    console.warn(`[submissions] 運営への通知メールを送れませんでした (${submission.submissionId}): ${err instanceof Error ? err.message : String(err)}`);
-  }
+  const mail = mailSummary(submission);
+  await notifyOperator(c, `submissions ${submission.submissionId}`, mail.subject, mail.body);
   return ok({ submissionId: submission.submissionId, status: submission.status }, 201);
 }

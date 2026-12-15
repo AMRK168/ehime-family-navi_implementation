@@ -13,7 +13,7 @@ class PayloadTooLarge extends Error {}
 function setCors(res: ServerResponse): void {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,X-Admin-Key,X-Lister-Code');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,X-Admin-Key');
 }
 
 function sendJson(res: ServerResponse, r: ApiResponse): void {

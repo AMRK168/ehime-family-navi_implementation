@@ -146,6 +146,12 @@ Authorization: Bearer <accessToken>   # 認証必須APIのみ
   - `sourceUrl`: 出典URL。`ai_collected` では**必ず入る**（アプリは出典リンクとAI注釈を常時表示）
   - `completeness`: `full`/`partial`。アプリは欠けた項目を「—」表示するためだけに使う（リンク・注釈の出し分けには使わない）
   - `missingFields`: 欠けている項目名（`partial` の場合）
+  - 追加（2026-12-03。`business_listing_spec_v2.md` 2・3章）:
+    - `priceBand`: `free` / `upTo1000` / `upTo3000` / `over3000` / `unknown`（1人あたりの参加費の目安。AI収集は常に `unknown`）
+    - `hours`: `{ "mode": "unknown" }` / `{ "mode": "daily", "slots": [{ "open": "10:00", "close": "17:00" }] }` / `{ "mode": "weekly", "days": { "sun": [...], …, "sat": [...] } }`（1日2つまで。空の配列はその曜日が休み）
+    - `closedDates`: 期間内のお休みの日（`YYYY-MM-DD[]`）
+    - `hoursNote`: 時間の補足（60字以内。無ければ null）
+    - ユーザー掲載の `startDate` / `endDate` は日付のみ（`YYYY-MM-DD`）
 - 呼ぶ画面: S-01〜S-05
 
 #### GET /events/{eventId} （認証必要）
@@ -172,12 +178,13 @@ Authorization: Bearer <accessToken>   # 認証必須APIのみ
     "reservedDate": "2026-11-03", "status": "active", "createdAt": "2026-10-29T..." }
 ] }
 ```
+- 追加（2026-12-03）: 各予約に `dayClosed`（予約の後にその日がお休みになった・掲載が取り下げられた・掲載期間が終わったとき `true`）。
 - 呼ぶ画面: S-07, S-08
 
 #### POST /reservations （認証必要）
 - リクエスト: `{ "eventId": "evt_xxx", "reservedDate": "2026-11-03" }`
 - レスポンス `201`: `{ "data": { "reservationId": "rsv_xxx", "status": "active" } }`
-- エラー: `409 DUPLICATE_RESERVATION`（同一ユーザー×イベント×日の重複）→ 「すでに予約済みです」
+- エラー: `409 DUPLICATE_RESERVATION`（同一ユーザー×イベント×日の重複）→ 「すでに予約済みです」、`400 VALIDATION_ERROR`（開催日でない日。お休みの日を含む）
 - 呼ぶ画面: S-06（予約後、S-07カレンダーに自動反映）
 
 #### DELETE /reservations/{reservationId} （認証必要）
@@ -220,25 +227,31 @@ Authorization: Bearer <accessToken>   # 認証必須APIのみ
 ```
 - レスポンス `201`: `{ "data": { "submissionId": "sub_xxx", "status": "received" } }`
 - エラー: `400 VALIDATION_ERROR`（必須項目欠落。連絡先電話番号・掲載可否は必須）
+- 変更（2026-12-03。`business_listing_spec_v2.md`）: `eventDraft` の `startDate` / `endDate` は `YYYY-MM-DD` のみ（`endDate` 省略時は `startDate`）。`priceBand`（`free` / `upTo1000` / `upTo3000` / `over3000`）は必須。任意で `hours`・`closedDates`（期間内の日付）・`hoursNote`（60字以内）。再申請はボディに任意の `previousEventId`（自分の事業者のイベントのときだけ記録する）。
 - 呼ぶ画面: S-09
 
-#### POST /lister-codes/verify （認証必要）
-- 役割: 掲載者承認コードの検証。
-- リクエスト: `{ "code": "LISTER-XXXX" }`
-- レスポンス `200`: `{ "data": { "valid": true, "ownerEventIds": ["evt_xxx"] } }`
-- エラー: `404 NOT_FOUND`（無効コード）
-- 呼ぶ画面: S-10（成功で端末にコード保存→掲載管理タブ出現）
+#### POST /lister-codes/verify （廃止 2026-12-03）
+- 掲載者コードは廃止した。承認で申請したゲストに事業者の権限が付く。端末を増やすときは `POST /business-links/redeem`。詳細は `business_listing_spec_v2.md` 4章。
 
-#### GET /my-listings （認証必要・掲載者コード保有）
-- クエリ/ヘッダ: 保有コードを `X-Lister-Code: LISTER-XXXX` で送る
-- レスポンス `200`: `{ "data": [ { /* Event + submissionStatus */ } ] }`
-- エラー: `403 FORBIDDEN`（コード無効）
-- 呼ぶ画面: S-11
+#### PUT /my-listings/{eventId} （廃止 2026-12-03）
+- 項目を問わない編集は廃止した。日程は `PUT /my-listings/{eventId}/schedule`、それ以外は `POST /my-listings/{eventId}/requests`（変更の申請）。詳細は `business_listing_spec_v2.md` 5・6章。`X-Lister-Code` ヘッダーも廃止。
 
-#### PUT /my-listings/{eventId} （認証必要・掲載者コード保有）
-- リクエスト: `{ "title": "...", "startDate": "...", "locationName": "...", "description": "..." }`
-- レスポンス `200`: `{ "data": { /* 更新後Event */ } }`
-- 呼ぶ画面: S-11
+### 2.4b 事業者・掲載管理（2026-12-03〜）
+
+> 詳細は `business_listing_spec_v2.md`。権限はログイン情報のゲストIDだけで判定する。事業者のメンバーでなければ `403 FORBIDDEN`。他の事業者のイベント・AI収集のイベント・存在しないイベントは、どれも同じ `404 NOT_FOUND`。
+
+| メソッド | パス | リクエスト | レスポンス | 主なエラー | 呼ぶ画面 |
+|---|---|---|---|---|---|
+| GET | /me/business | — | `{ isBusiness }` | — | 起動時（掲載管理タブの出し分け） |
+| POST | /business-links/redeem | `{ "code": "LINK-XXXX-XXXX" }` | `{ isBusiness: true }` | `404`（無効・期限切れ・使用済み）、`429 RATE_LIMITED`（60分に5回失敗） | S-14 |
+| GET | /my-listings | — | 自分の事業者のイベント（Event + `submissionStatus`（`published` / `withdrawn`）・`approvedAt`・`expiresAt`・`expired`） | `403` | S-11 |
+| PUT | /my-listings/{eventId}/schedule | `{ startDate?, endDate?, hours?, closedDates? }`（期間は縮めるだけ） | 更新後のEvent | `400`（期間を延ばす・移す）、`409`（取り下げ済み・日程以外の項目）、`403`、`404` | S-11 |
+| POST | /my-listings/{eventId}/withdraw | — | 取り下げ後のEvent（すぐ非公開。運営にメール） | `403`、`404` | S-11 |
+| POST | /my-listings/{eventId}/requests | `{ type: "change", changes, message? }` または `{ type: "consult", message }`（1000字以内） | `201` 連絡（`requestId, eventId, type, changes, message, status, createdAt, resolvedAt, operatorNote`） | `400`、`403`、`404` | S-11 |
+| GET | /my-listings/requests | `?eventId=`（任意） | 自分の事業者の連絡（新しい順） | `403` | S-11 |
+
+- `changes` に指定できる項目: `title`・`locationName`・`description`・`priceBand`・`hoursNote`・`startDate`・`endDate`（1つ以上）。
+- 連絡の `status`: `open`（確認中）/ `applied`（反映済み）/ `rejected`（見送り）/ `answered`（回答済み）。
 
 ### 2.5 画像アップロード（掲載申請の添付用）
 
@@ -282,7 +295,14 @@ Authorization: Bearer <accessToken>   # 認証必須APIのみ
 | メソッド | パス | リクエスト | レスポンス |
 |---|---|---|---|
 | GET | /admin/submissions | `?status=received` | 申請一覧 |
-| POST | /admin/submissions/{id}/approve | `{ "issueCode": true }` | 承認＋コード発行＋公開（phonePublishAllowed反映） |
+| POST | /admin/submissions/{id}/approve | 任意 `{ businessId?, businessName?, latitude?, longitude? }`（2026-12-03 変更。`issueCode` は廃止） | 承認＋公開（phonePublishAllowed反映）＋申請したゲストに事業者の権限。`{ submissionId, status, eventId, businessId, businessCreated, expiresAt, endDate, endDateClamped, latitude, longitude }`。開始日が掲載期間の上限より後なら `400` |
+| GET | /admin/businesses | — | 事業者一覧（連絡先・メンバー・イベントID） |
+| POST | /admin/businesses/{id}/link-codes | — | `201` 引き継ぎコード `{ code, businessId, expiresAt }`（`LINK-XXXX-XXXX`、72時間・1回限り） |
+| DELETE | /admin/businesses/{id}/members/{userId} | — | メンバー（端末）を外す |
+| POST | /admin/businesses/{id}/revoke | — | 事業者を停止（メンバーを空にする。掲載データは残す） |
+| GET | /admin/requests | `?status=open\|applied\|rejected\|answered` | 掲載者からの連絡の一覧 |
+| POST | /admin/requests/{id}/approve | 任意 `{ note }` | 変更の申請はイベントに反映して `applied`、相談は `answered`。処理済みは `409` |
+| POST | /admin/requests/{id}/reject | 任意 `{ note }` | `rejected` |
 | GET | /admin/source-sites | — | 収集元サイト一覧 |
 | POST | /admin/source-sites | `{ name, url, fetchType, permissionType, permissionNote }` | 追加 |
 | PUT | /admin/source-sites/{siteId} | 同上部分更新 | 更新 |
@@ -304,10 +324,10 @@ Authorization: Bearer <accessToken>   # 認証必須APIのみ
 | S-07 スケジュール | 表示時 | GET /reservations?month= |
 | S-08 予約一覧 | 表示/取消時 | GET /reservations, DELETE /reservations/{id} |
 | S-09 掲載申請 | 画像添付/申請時 | POST /uploads/presign, POST /submissions |
-| S-10 コード登録 | 登録時 | POST /lister-codes/verify |
-| S-11 掲載管理 | 表示/編集時 | GET /my-listings, PUT /my-listings/{id} |
+| S-10 コード登録 | — | （廃止 2026-12-03） |
+| S-11 掲載管理 | 表示/変更/連絡時 | GET /me/business（タブの出し分け）, GET /my-listings, PUT /my-listings/{id}/schedule, POST /my-listings/{id}/withdraw, POST /my-listings/{id}/requests, GET /my-listings/requests |
 | S-12/S-13 封鎖ページ | — | **APIなし**（LINE/Instagram起動のみ） |
-| S-14 設定 | — | （ローカル設定中心。必要時 PUT /attributes） |
+| S-14 設定 | 事業者の引き継ぎ | （ローカル設定中心。必要時 PUT /attributes）, POST /business-links/redeem |
 | S-15 利用者属性 | 保存時 | PUT /attributes |
 | 全画面 | 操作時 | POST /logs（計測） |
 

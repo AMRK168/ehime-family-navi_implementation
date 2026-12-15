@@ -6,8 +6,8 @@ import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics_service.dart';
 import 'user_attribute_screen.dart';
 import 'widgets/app_info_section.dart';
+import 'widgets/business_link_tile.dart';
 import 'widgets/data_reset_tile.dart';
-import 'widgets/lister_code_tile.dart';
 import 'widgets/nickname_tile.dart';
 import 'widgets/settings_section.dart';
 import 'widgets/theme_mode_tile.dart';
@@ -53,7 +53,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SettingsSection(
             title: 'イベント掲載',
-            children: [ListerCodeTile()],
+            children: [BusinessLinkTile()],
           ),
           const AppInfoSection(),
           const SettingsSection(title: 'データ', children: [DataResetTile()]),

@@ -34,7 +34,7 @@
 |---|---|---|---|
 | **API Gateway** | アプリとサーバーの「受付窓口」。アプリからのHTTP要求を受け取る入口 | アプリの全API要求の入口 | 無料枠: 月100万リクエストまで無料（実験規模なら十分） |
 | **Lambda** | サーバーを常時起動せず、要求が来たときだけ動く「処理の実行役」。使わない間は課金されない | 各API要求の中身の処理（イベント取得・予約・掲載申請など） | 無料枠: 月100万回・40万GB秒まで無料 |
-| **DynamoDB** | 使った分だけ課金される「データ保管庫」(NoSQLデータベース)。項目をキーで高速に出し入れできる | イベント・予約・掲載申請・掲載者コード・ゲスト・行動ログの保存 | 無料枠: 25GB保存＋一定の読み書きまで無料。オンデマンド課金で小規模なら実質無料 |
+| **DynamoDB** | 使った分だけ課金される「データ保管庫」(NoSQLデータベース)。項目をキーで高速に出し入れできる | イベント・予約・掲載申請・掲載者コード（2026-12-03 廃止。事業者・引き継ぎコード・運営への連絡に置き換え）・ゲスト・行動ログの保存 | 無料枠: 25GB保存＋一定の読み書きまで無料。オンデマンド課金で小規模なら実質無料 |
 | **Cognito** | ユーザーの「本人確認」基盤 | ゲストアカウントの自動発行とトークン発行 | 無料枠: 月5万MAUまで無料 |
 | **S3** | ファイルの「保管庫」。画像など大きなファイル向け | イベント画像・掲載申請の添付画像の保存 | 無料枠: 5GB・一定転送まで無料 |
 | **SES** | サーバーから「メールを送る」サービス | 掲載申請が来たときの運営への通知メール | 1000通あたり数円程度。実験規模なら極小 |
@@ -90,10 +90,18 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 | source_url | 出典URL（ai_collected の場合・信憑性/説明責任のため必須） |
 | completeness | 情報完全度: `full`（必須項目が揃う）/ `partial`（名前のみ等・詳細不足）。※アプリ側は「欠けた項目を無理に埋めず正直に表示する」ためだけに使う。出典リンク・AI注釈の出し分けには使わない（それらはAI収集イベント全件に常時表示） |
 | missingFields | 欠けている項目名の配列（partialの場合。例 `["startDate","description"]`）。欠けた項目を「—」表示にするために使う |
-| submissionStatus | `pending`/`approved`/`published`（掲載申請由来の場合） |
-| listerCode | 掲載者コード（ユーザー掲載の場合、どの掲載者のものか） |
+| submissionStatus | `pending`/`approved`/`published`（掲載申請由来の場合。実装は `published` / `withdrawn`） |
+| listerCode | 掲載者コード（ユーザー掲載の場合、どの掲載者のものか）。**2026-12-03 廃止**（`ownerBusinessId` に置き換え） |
 | displayDeadline | 掲載期限 |
 | createdAt | 作成日時 |
+| priceBand | 料金帯 `free`/`upTo1000`/`upTo3000`/`over3000`/`unknown`（2026-12-03 追加。AI収集は `unknown`） |
+| hours | 開催時間 `{mode:'unknown'}` / `{mode:'daily', slots}` / `{mode:'weekly', days:{sun..sat}}`（1日2つまで。2026-12-03 追加） |
+| closedDates / hoursNote | 期間内のお休みの日（`YYYY-MM-DD[]`）/ 時間の補足（60字以内）（2026-12-03 追加） |
+| ownerBusinessId | 掲載した事業者（ユーザー掲載のみ。API では出さない。2026-12-03 追加） |
+| approvedAt / expiresAt | 承認日時 / 掲載期間の最終日（承認日 + `LISTING_MAX_DAYS`。2026-12-03 追加） |
+| withdrawnAt | 掲載者が取り下げた日時（2026-12-03 追加） |
+
+> 2026-12-03 以降、ユーザー掲載の `startDate` / `endDate` は日付だけ（`YYYY-MM-DD`）。時刻は `hours` で持つ。詳細は `business_listing_spec_v2.md` 2・3章。
 
 > 検索（キーワード/地図/日付/カテゴリ）は、小規模なら Lambda がEventsを読み込んで絞り込む方式で足りる。将来データが増えたら OpenSearch 等を検討（Phase 2以降・今は不要）。
 
@@ -122,7 +130,10 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 
 > **重要（個人情報分離）**: `applicantContact`（連絡先）は運営確認用。公開掲載（Eventsへの反映）時は、`phonePublishAllowed=false` なら電話番号を除外する。また、本テーブルは **UserAttributes（匿名属性）と結合しない**。
 
-### 3.4 ListerCodes（掲載者コード）
+### 3.4 ListerCodes（掲載者コード）（2026-12-03 廃止）
+
+> **廃止**: 掲載者コードは事業者アカウント方式に置き換えた（`business_listing_spec_v2.md` 4章）。CDK はこのテーブルを定義しない。以下は作成時点の記録。
+
 | 項目 | 内容 |
 |---|---|
 | code（主キー） | 掲載者承認コード（運営が承認時に発行） |
@@ -130,6 +141,37 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 | issuedAt / revoked | 発行日時・無効化フラグ |
 
 > 承認時に運営がコードを発行→申請者に通知→アプリでコード登録すると掲載管理タブが解放される（フロント S-10/S-11）。
+
+### 3.4b Businesses（事業者）（2026-12-03 追加）
+| 項目 | 内容 |
+|---|---|
+| businessId（主キー） | `biz_` + ランダム |
+| name | 事業者名（運営の管理用。公開しない） |
+| contactPhone | 運営からの連絡先（申請の連絡先を引き継ぐ。公開しない。権限の失効で消す） |
+| memberUserIds | 権限を持つゲストIDの一覧 |
+| status | `active` / `revoked` |
+| createdAt / lastActiveAt / revokedAt | 作成日時 / メンバーの最後の利用日時 / 停止日時 |
+
+### 3.4c BusinessLinks（引き継ぎコード）（2026-12-03 追加）
+| 項目 | 内容 |
+|---|---|
+| code（主キー） | `LINK-XXXX-XXXX`（0/O/1/I を除く） |
+| businessId | 加わる事業者 |
+| createdAt / expiresAt | 発行日時 / 期限（発行から72時間） |
+| usedAt / usedByUserId | 使った日時・ゲスト（1回限り） |
+
+### 3.4d ListingRequests（運営への連絡）（2026-12-03 追加）
+| 項目 | 内容 |
+|---|---|
+| requestId（主キー） | 連絡一意ID |
+| businessId / eventId | 送った事業者 / 対象のイベント |
+| type | `change`（変更の申請）/ `consult`（相談） |
+| changes / message | 変更の内容（`change` のみ）/ 本文（1000字以内） |
+| status | `open` / `applied` / `rejected` / `answered` |
+| createdByUserId / createdAt | 送ったゲスト / 送信日時 |
+| resolvedAt / operatorNote | 処理日時 / 運営のひとこと |
+
+> Guests には、引き継ぎコードの入力の失敗回数（`linkFailures`）も持つ（60分に5回で429）。
 
 ### 3.5 Guests（ゲスト）
 | 項目 | 内容 |
@@ -185,6 +227,7 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 | eventType | `event_view`/`event_tap`/`search`/`reserve`/`submit`/`attribute_set` 等 |
 | payload | 付随情報（対象eventId・検索条件・推薦経由か等） |
 | createdAt | 発生日時 |
+| isBusiness | 送ったゲストが事業者のメンバーなら `true`（2026-12-03 追加。実証実験の集計から外す） |
 
 > 実証実験の「検証」を成立させる最重要データ。詳細な計測仕様は別書 `measurement_spec_v2.md`（後日作成）で定義。
 
@@ -218,9 +261,15 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 | メソッド | パス | 役割 | 対応フロント |
 |---|---|---|---|
 | POST | `/submissions` | 掲載申請を保存し、運営へメール通知（SES） | S-09 |
-| POST | `/lister-codes/verify` | 掲載者コードの検証（登録時） | S-10 |
-| GET | `/my-listings` | 自分（コード保有者）の掲載イベント一覧 | S-11 |
-| PUT | `/my-listings/{eventId}` | 掲載イベントの編集 | S-11 |
+| POST | `/lister-codes/verify` | 掲載者コードの検証（登録時）。**2026-12-03 廃止** | （S-10 廃止） |
+| GET | `/my-listings` | 自分の事業者の掲載イベント一覧（ゲストIDで判定。2026-12-03 変更） | S-11 |
+| PUT | `/my-listings/{eventId}` | 掲載イベントの編集。**2026-12-03 廃止** | — |
+| GET | `/me/business` | この端末が事業者のメンバーか（2026-12-03 追加） | 掲載管理タブ |
+| POST | `/business-links/redeem` | 引き継ぎコードの入力（2026-12-03 追加） | S-14 |
+| PUT | `/my-listings/{eventId}/schedule` | 日程・お休みの変更（すぐ反映。2026-12-03 追加） | S-11 |
+| POST | `/my-listings/{eventId}/withdraw` | 掲載の取り下げ（2026-12-03 追加） | S-11 |
+| POST | `/my-listings/{eventId}/requests` | 運営への連絡（変更の申請 / 相談。2026-12-03 追加） | S-11 |
+| GET | `/my-listings/requests` | 送った連絡の一覧（2026-12-03 追加） | S-11 |
 
 ### 4.5 属性・ログ
 | メソッド | パス | 役割 | 対応フロント |
@@ -232,7 +281,13 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 | メソッド | パス | 役割 |
 |---|---|---|
 | GET | `/admin/submissions` | 申請一覧の閲覧（運営のみ） |
-| POST | `/admin/submissions/{id}/approve` | 承認＋コード発行＋公開（電話掲載可否を反映） |
+| POST | `/admin/submissions/{id}/approve` | 承認＋公開（電話掲載可否を反映）＋申請したゲストに事業者の権限（2026-12-03 にコード発行から変更） |
+| GET | `/admin/businesses` | 事業者一覧（2026-12-03 追加） |
+| POST | `/admin/businesses/{id}/link-codes` | 引き継ぎコードの発行（2026-12-03 追加） |
+| DELETE | `/admin/businesses/{id}/members/{userId}` | メンバーを外す（2026-12-03 追加） |
+| POST | `/admin/businesses/{id}/revoke` | 事業者の停止（2026-12-03 追加） |
+| GET | `/admin/requests` | 掲載者からの連絡の一覧（2026-12-03 追加） |
+| POST | `/admin/requests/{id}/approve` / `reject` | 連絡の承認（変更の反映）/ 見送り（2026-12-03 追加） |
 | GET | `/admin/source-sites` | 収集元サイト一覧の閲覧（運営のみ） |
 | POST | `/admin/source-sites` | 収集元サイトの追加（permissionType必須） |
 | PUT | `/admin/source-sites/{siteId}` | 収集元サイトの編集/有効無効切替 |
@@ -255,14 +310,23 @@ DynamoDB は「テーブル」にデータを貯める。各テーブルの主�
 2. Lambda が EventSubmissions に保存（`status=received`、連絡先・掲載可否も保存）
 3. Lambda が SES で運営のメールへ通知（申請内容の要約。※連絡先も含む=運営確認用）
 4. アプリに「申請受付」完了を返す
-5. （後日/運営）運営が電話/現地確認 → `POST /admin/submissions/{id}/approve`
-6. Lambda が ListerCodes にコード発行、Events に公開データを作成（`phonePublishAllowed=false` なら電話番号を除外）、`status=published`
-7. 運営が申請者へコードを通知（電話/メール等、アプリ外）
+5. （後日/運営）運営が電話/現地確認 → `POST /admin/submissions/{id}/approve`（任意で `businessId` / `businessName`）
+6. Lambda が事業者を決める（指定の事業者 → 申請者がすでにメンバーの事業者 → 新しい事業者の順）。申請したゲストがまだメンバーでなければ Businesses に加える
+7. Lambda が Events に公開データを作成（`phonePublishAllowed=false` なら電話番号を除外。`ownerBusinessId`・`approvedAt`・`expiresAt` = 承認日 + `LISTING_MAX_DAYS`（既定90）。終了日が上限を超えれば縮める）、`status=published`
 
-### 5.3 掲載管理の解放（S-10/S-11）
-1. 申請者がコードを受領 → アプリで `POST /lister-codes/verify`
-2. 検証OK → アプリが端末にコード保存 → 掲載管理タブ出現
-3. `GET /my-listings` で自分のイベント取得、`PUT /my-listings/{eventId}` で編集
+> 2026-12-03 変更: 旧 6.「ListerCodes にコード発行」と 7.「運営が申請者へコードを通知」は廃止した（`business_listing_spec_v2.md` 4.2）。
+
+### 5.3 掲載管理の解放（S-11）
+1. 申請者がアプリを開く → `GET /me/business` が `isBusiness: true` → 掲載管理タブ出現（コードの登録は不要）
+2. `GET /my-listings` で自分の事業者のイベント取得。日程・お休みは `PUT /my-listings/{eventId}/schedule` ですぐ反映、それ以外は `POST /my-listings/{eventId}/requests` で運営に申請
+3. 権限はログイン情報のゲストIDだけで判定する。他の事業者のイベントは、存在しない場合と同じ `404`
+4. 別の端末で使うときは、運営が `POST /admin/businesses/{id}/link-codes` で引き継ぎコードを発行し、その端末で `POST /business-links/redeem`
+
+> 2026-12-03 変更: 旧手順（`POST /lister-codes/verify` → 端末にコード保存 → `PUT /my-listings/{eventId}` で編集）は廃止した。
+
+### 5.3b 権限の失効（毎日・2026-12-03 追加）
+- 毎日の収集の後に `businessSweep` が動く。メンバーのゲストの `lastSeenAt` の最新から365日を過ぎた事業者は、メンバーを空にして `status=revoked` にし、`contactPhone` を消す。掲載イベントのデータは残す。
+- そのため収集の Lambda は Businesses と Guests も読み書きする。
 
 ### 5.4 予約（S-06→S-07）
 1. イベント詳細で予約 → `POST /reservations`

@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/storage/prefs_providers.dart';
 import '../../models/event.dart';
 import '../common/widgets/async_value_view.dart';
-import 'lister_guard.dart';
-import 'submission_providers.dart';
-import 'widgets/listing_edit_sheet.dart';
+import 'listing_actions.dart';
+import 'listing_request_sheet.dart';
+import 'listings_providers.dart';
+import 'schedule_edit_sheet.dart';
 import 'widgets/listing_tile.dart';
 
-/// S-11 掲載管理(タブ画面。掲載者コード登録済みのときだけ出る)。
+/// S-11 掲載管理(タブ画面。この端末が事業者のときだけ出る)。
 class MyListingsScreen extends ConsumerWidget {
   const MyListingsScreen({super.key});
+
+  /// 画面の上に出す案内。
+  static const String headerNote =
+      '料金・タイトル・場所・説明の変更は、運営への連絡から申請してください。返事は運営から電話でご連絡します';
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(myListingsProvider);
@@ -24,11 +28,12 @@ class MyListingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // コードが運営側で無効になっていたら、端末のコードを消してタブを隠す。
+    final theme = Theme.of(context);
+    // 事業者の権限が外れていたら(403)、権限を取り直してタブを隠す。
     ref.listen(myListingsProvider, (previous, next) {
-      if (next.hasError && isListerForbidden(next.error)) {
-        revokeListerCode(
-          ref.read(listerCodeProvider.notifier),
+      if (next.hasError && isNotBusiness(next.error)) {
+        revokeBusiness(
+          ProviderScope.containerOf(context),
           ScaffoldMessenger.of(context),
         );
       }
@@ -40,10 +45,11 @@ class MyListingsScreen extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text(
-                '掲載管理',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+              child: Text('掲載管理', style: theme.textTheme.headlineSmall),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(headerNote, style: theme.textTheme.bodySmall),
             ),
             Expanded(
               child: RefreshIndicator(
@@ -60,7 +66,11 @@ class MyListingsScreen extends ConsumerWidget {
                       for (final e in events)
                         ListingTile(
                           event: e,
-                          onEdit: () => ListingEditSheet.show(context, e),
+                          onEditSchedule: () =>
+                              ScheduleEditSheet.show(context, e),
+                          onContact: () => ListingRequestSheet.show(context, e),
+                          onWithdraw: () => confirmWithdraw(context, ref, e),
+                          onResubmit: () => startResubmit(ref, e),
                         ),
                     ],
                   ),

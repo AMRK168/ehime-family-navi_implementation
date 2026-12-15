@@ -9,6 +9,7 @@ import type { CollectionFailure, CollectionRun, SiteResult, SourceSite } from '.
 import { SOURCE_FETCH_TYPES, SOURCE_PERMISSION_TYPES } from '../core/constants.js';
 import { CollectError, errorMessage, QuotaExceededError } from './errors.js';
 import { sweepCoordinates } from './coordinates.js';
+import { sweepBusinesses } from '../core/businessSweep.js';
 import { buildCollectedEvent, EventIndex } from './eventStore.js';
 import type { CollectServices } from './services.js';
 import { acquire } from './siteCollector.js';
@@ -236,6 +237,12 @@ export async function runCollection(tables: Tables, services: CollectServices): 
       run.coordinates = await sweepCoordinates(tables, services.geocode, services.now());
     } catch (err) {
       console.error(`[collect] 座標の保守に失敗しました: ${errorMessage(err)}`);
+    }
+    // 1年使われていない事業者の権限を外す。
+    try {
+      run.businesses = await sweepBusinesses(tables, services.now());
+    } catch (err) {
+      console.error(`[collect] 事業者の権限の確認に失敗しました: ${errorMessage(err)}`);
     }
   } finally {
     run.finishedAt = services.now().toISOString();

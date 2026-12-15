@@ -9,6 +9,7 @@ class InfoRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.note,
+    this.noteIsWarning = true,
     this.action,
     this.onTap,
   });
@@ -19,6 +20,9 @@ class InfoRow extends StatelessWidget {
 
   /// 値の下に出す補足(例: 「時刻は不明です。…」)。null なら出さない。
   final String? note;
+
+  /// true なら補足を注意の色(error)で出す。false なら通常の小さい文字。
+  final bool noteIsWarning;
 
   /// 値の下に置くボタンなど(例: 場所の「地図でルートを見る」)。null なら出さない。
   final Widget? action;
@@ -57,7 +61,7 @@ class InfoRow extends StatelessWidget {
                     Text(
                       note!,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
+                        color: noteIsWarning ? scheme.error : null,
                       ),
                     ),
                   ],

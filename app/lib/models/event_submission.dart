@@ -1,18 +1,28 @@
 import '../core/util/date_codec.dart';
+import 'event_schedule.dart';
 
-/// 掲載申請の本文(`eventDraft`)。api_contract 2.4。
+/// 掲載申請の本文(`eventDraft`)。api_contract 2.4 / business_listing_spec_v2.md 3章。
+/// 日付は `YYYY-MM-DD` だけで送る(時刻つきはサーバーが 400 にする)。時刻は [hours] で持つ。
 class EventDraft {
   const EventDraft({
     required this.title,
     required this.startDate,
     required this.locationName,
     required this.description,
+    required this.priceBand,
     this.endDate,
     this.imageKey,
+    this.hours = const EventHours.unknown(),
+    this.closedDates = const [],
+    this.hoursNote,
   });
 
   final String title;
+
+  /// 開始日(年月日だけを使う)。
   final DateTime startDate;
+
+  /// 終了日。1日だけの催しは null(サーバーが開始日と同じにする)。
   final DateTime? endDate;
   final String locationName;
   final String description;
@@ -20,14 +30,45 @@ class EventDraft {
   /// `POST /uploads/presign` で得た `imageKey`。画像なしなら null。
   final String? imageKey;
 
-  Map<String, dynamic> toJson() => {
-    'title': title,
-    'startDate': toApiDateTime(startDate),
-    if (endDate != null) 'endDate': toApiDateTime(endDate),
-    'locationName': locationName,
-    'description': description,
-    if (imageKey != null) 'imageKey': imageKey,
-  };
+  /// 料金帯(`PriceBand.submittable` のどれか。`unknown` は不可)。
+  final String priceBand;
+  final EventHours hours;
+
+  /// 期間内のお休みの日。
+  final List<DateTime> closedDates;
+
+  /// 時間の補足(60字以内)。空なら送らない。
+  final String? hoursNote;
+
+  /// 画像のアップロード後に imageKey だけ差し替える。
+  EventDraft withImageKey(String? key) => EventDraft(
+    title: title,
+    startDate: startDate,
+    endDate: endDate,
+    locationName: locationName,
+    description: description,
+    priceBand: priceBand,
+    imageKey: key,
+    hours: hours,
+    closedDates: closedDates,
+    hoursNote: hoursNote,
+  );
+
+  Map<String, dynamic> toJson() {
+    final note = hoursNote?.trim();
+    return {
+      'title': title,
+      'startDate': formatYmd(startDate),
+      if (endDate != null) 'endDate': formatYmd(endDate!),
+      'locationName': locationName,
+      'description': description,
+      if (imageKey != null) 'imageKey': imageKey,
+      'priceBand': priceBand,
+      'hours': hours.toJson(),
+      'closedDates': [for (final d in closedDates) formatYmd(d)],
+      if (note != null && note.isNotEmpty) 'hoursNote': note,
+    };
+  }
 }
 
 /// `POST /submissions` のリクエスト(リクエスト専用のドラフト)。
@@ -37,6 +78,7 @@ class EventSubmission {
     required this.eventDraft,
     required this.applicantContact,
     required this.phonePublishAllowed,
+    this.previousEventId,
   });
 
   final EventDraft eventDraft;
@@ -47,10 +89,14 @@ class EventSubmission {
   /// 承認後に電話番号を公開してよいか(必須選択)。
   final bool phonePublishAllowed;
 
+  /// 再申請のとき、元のイベントの ID(掲載管理の「再申請」から)。
+  final String? previousEventId;
+
   Map<String, dynamic> toJson() => {
     'eventDraft': eventDraft.toJson(),
     'applicantContact': applicantContact,
     'phonePublishAllowed': phonePublishAllowed,
+    if (previousEventId != null) 'previousEventId': previousEventId,
   };
 }
 
@@ -84,27 +130,32 @@ class PresignedUpload {
       );
 }
 
-/// `PUT /my-listings/{eventId}` のリクエスト。null の項目は送らない(変更なし)。
-class ListingPatch {
-  const ListingPatch({
-    this.title,
+/// `PUT /my-listings/{eventId}/schedule` のリクエスト。null の項目は送らない(変更なし)。
+/// 開催期間は縮めることだけできる(延ばす・移すのは「運営への連絡」)。
+class SchedulePatch {
+  const SchedulePatch({
     this.startDate,
     this.endDate,
-    this.locationName,
-    this.description,
+    this.hours,
+    this.closedDates,
   });
 
-  final String? title;
   final DateTime? startDate;
   final DateTime? endDate;
-  final String? locationName;
-  final String? description;
+  final EventHours? hours;
+  final List<DateTime>? closedDates;
+
+  bool get isEmpty =>
+      startDate == null &&
+      endDate == null &&
+      hours == null &&
+      closedDates == null;
 
   Map<String, dynamic> toJson() => {
-    if (title != null) 'title': title,
-    if (startDate != null) 'startDate': toApiDateTime(startDate),
-    if (endDate != null) 'endDate': toApiDateTime(endDate),
-    if (locationName != null) 'locationName': locationName,
-    if (description != null) 'description': description,
+    if (startDate != null) 'startDate': formatYmd(startDate!),
+    if (endDate != null) 'endDate': formatYmd(endDate!),
+    if (hours != null) 'hours': hours!.toJson(),
+    if (closedDates != null)
+      'closedDates': [for (final d in closedDates!) formatYmd(d)],
   };
 }

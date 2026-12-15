@@ -15,7 +15,8 @@ abstract final class AnalyticsEvents {
   static const String scheduleOpened = 'schedule_opened';
   static const String submissionStarted = 'submission_started';
   static const String submissionCompleted = 'submission_completed';
-  static const String listerCodeRegistered = 'lister_code_registered';
+  /// 引き継ぎコードで、この端末が事業者のメンバーになった。
+  static const String businessLinked = 'business_linked';
   static const String listingEdited = 'listing_edited';
   static const String attributeSet = 'attribute_set';
   static const String lockedPageView = 'locked_page_view';
@@ -36,7 +37,7 @@ abstract final class AnalyticsEvents {
     scheduleOpened,
     submissionStarted,
     submissionCompleted,
-    listerCodeRegistered,
+    businessLinked,
     listingEdited,
     attributeSet,
     lockedPageView,
@@ -123,7 +124,6 @@ abstract final class AnalyticsScreens {
   static const String schedule = 'S-07';
   static const String reservationList = 'S-08';
   static const String eventSubmit = 'S-09';
-  static const String codeRegister = 'S-10';
   static const String myListings = 'S-11';
   static const String groupLocked = 'S-12';
   static const String localensLocked = 'S-13';
