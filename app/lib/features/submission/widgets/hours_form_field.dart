@@ -26,7 +26,7 @@ class HoursFormField extends ControlledFormField<HoursDraft> {
            return Column(
              crossAxisAlignment: CrossAxisAlignment.start,
              children: [
-               Text('開催時間', style: theme.textTheme.titleMedium),
+               Text('時間', style: theme.textTheme.titleMedium),
                const SizedBox(height: 8),
                SegmentedButton<HoursMode>(
                  segments: const [

@@ -52,11 +52,7 @@ class RecommendCard extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    DateBadge(
-                      date: event.startDate,
-                      endDate: event.endDate,
-                      size: RecommendCard.badgeSize,
-                    ),
+                    DateBadge.ofEvent(event, size: RecommendCard.badgeSize),
                     const Spacer(),
                     ClosedTodayLabel(event: event),
                     if (event.isAiCollected) ...[

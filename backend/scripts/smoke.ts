@@ -181,7 +181,7 @@ check('5MB超の PUT は拒否(413)', (await call('PUT', big.json.data.uploadUrl
 section('掲載申請');
 const draft = {
   title: `${RUN} 公開しない電話`, startDate: addDays(TODAY, 9), endDate: addDays(TODAY, 10), locationName: '松山市(サンプル会場)', description: 'スモークテスト用の架空イベントです', imageKey,
-  priceBand: 'upTo1000', hours: { mode: 'daily', slots: [{ open: '10:00', close: '12:00' }, { open: '13:00', close: '16:00' }] }, hoursNote: '最終受付は15:30',
+  priceBand: 'upTo1000', hours: { mode: 'daily', slots: [{ open: '10:00', close: '12:00' }, { open: '13:00', close: '16:00' }] }, hoursNote: '最終受付は15:30', reservationRequired: true,
 };
 const subBase = { eventDraft: draft, applicantContact: PRIVATE_PHONE, phonePublishAllowed: false };
 const bad = async (patch: Json) => (await call('POST', '/submissions', { token: u1.token, body: { ...subBase, ...patch } })).status;
@@ -199,6 +199,10 @@ check('開催時間: 終了が開始より前・3つ以上・重なり・曜日�
   (await bad({ eventDraft: { ...draft, hours: { mode: 'daily', slots: [{ open: '09:00', close: '12:00' }, { open: '11:00', close: '14:00' }] } } })) === 400 &&
   (await bad({ eventDraft: { ...draft, hours: { mode: 'weekly', days: { mon: [] } } } })) === 400 &&
   (await bad({ eventDraft: { ...draft, hours: { mode: 'weekly', days: { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] } } } })) === 400);
+check('事前の予約の要否: 欠落・不正値は 400', (await bad({ eventDraft: { ...draft, reservationRequired: undefined } })) === 400 && (await bad({ eventDraft: { ...draft, reservationRequired: 'yes' } })) === 400);
+check('開催日の決め方: 不正な決まり・開催日が1日も無い組み合わせは 400', (await bad({ eventDraft: { ...draft, recurrence: { type: 'every' } } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, recurrence: { type: 'dates', dates: [addDays(TODAY, 30)] } } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, recurrence: { type: 'dates', dates: [addDays(TODAY, 9)] }, closedDates: [addDays(TODAY, 9)] } })) === 400);
 check('お休みの日が開催期間の外は 400', (await bad({ eventDraft: { ...draft, closedDates: [addDays(TODAY, 30)] } })) === 400);
 const s1 = await call('POST', '/submissions', { token: u1.token, body: subBase });
 check('POST /submissions 201 status=received', s1.status === 201 && /^sub_/.test(s1.json.data.submissionId) && s1.json.data.status === 'received', s1.json);

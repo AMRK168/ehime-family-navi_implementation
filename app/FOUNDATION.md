@@ -154,7 +154,8 @@ repository は失敗を必ず `ApiException(code, message, status)` で投げる
 - `Future<List<ThreadMessage>> messages(String threadId)` (古い順)
 - `Future<ThreadMessage> send(String threadId, String body)` (1〜1000字。1日30件を超えると `RATE_LIMITED`)
 
-開催日の判定は `core/util/open_days.dart`(`isOpenOn` / `nextOpenDay` / `isClosedToday`。backend の `schedule.ts` と同じ規則)。
+開催日の判定は `core/util/open_days.dart`(`isOpenOn` / `nextOpenDay` / `lastOpenDay` / `isClosedToday` / `hasRecurrenceRule`。backend の `schedule.ts` と同じ規則。`Event.openDates` があればその一覧だけを見る)。
+開催日の決め方は `models/event_recurrence.dart`(`EventRecurrence` / `recurrenceLabel`)。保存前の開催日の展開は `core/util/recurrence_dates.dart`(`expandOpenDates`。backend の `recurrence.ts` と同じ規則)、次回の開催日などの表示文は `features/common/format/recurrence_format.dart`。
 時間・お休みの表示文は `features/common/format/schedule_format.dart`(`hoursText` / `closedText`)。料金帯は `models/price_band.dart`。
 
 **AttributeRepository**

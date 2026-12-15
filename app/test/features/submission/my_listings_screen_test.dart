@@ -3,6 +3,7 @@ import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/core/session/business_providers.dart';
 import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
+import 'package:ehime_navi_app/features/common/format/recurrence_format.dart';
 import 'package:ehime_navi_app/features/submission/listing_actions.dart';
 import 'package:ehime_navi_app/features/submission/listing_request_sheet.dart';
 import 'package:ehime_navi_app/features/submission/my_listings_screen.dart';
@@ -12,43 +13,18 @@ import 'package:ehime_navi_app/features/submission/widgets/listing_tile.dart';
 import 'package:ehime_navi_app/features/thread/thread_screen.dart';
 import 'package:ehime_navi_app/features/thread/widgets/message_bubble.dart';
 import 'package:ehime_navi_app/features/thread/widgets/unread_dot.dart';
-import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/thread.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import '../support/fakes.dart';
 import '../support/harness.dart';
-
-final _today = DateTime(
-  DateTime.now().year,
-  DateTime.now().month,
-  DateTime.now().day,
-);
-DateTime _inDays(int n) => DateTime(_today.year, _today.month, _today.day + n);
-
-Event _event(
-  String id,
-  String title, {
-  int expiresIn = 60,
-  String status = 'published',
-  bool expired = false,
-}) => Event(
-  eventId: id,
-  title: title,
-  source: EventSource.userSubmitted,
-  locationName: '松山城',
-  description: '説明',
-  startDate: _inDays(3),
-  endDate: _inDays(10),
-  hours: const EventHours.daily([TimeSlot(open: '10:00', close: '17:00')]),
-  submissionStatus: status,
-  expiresAt: _inDays(expiresIn),
-  expired: expired,
-);
+import '../support/listings_harness.dart';
 
 ThreadSummary _thread(String id, String eventId, {DateTime? lastOperator}) =>
     ThreadSummary(
@@ -61,38 +37,18 @@ ThreadSummary _thread(String id, String eventId, {DateTime? lastOperator}) =>
       lastOperatorMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
     );
 
-Future<TestHarness> _open(
-  WidgetTester tester,
-  FakeBusinessRepository repo, {
-  FakeThreadRepository? threads,
-}) async {
-  useTallScreen(tester);
-  final h = await TestHarness.create(
-    overrides: [
-      businessRepositoryProvider.overrideWithValue(repo),
-      threadRepositoryProvider.overrideWithValue(
-        threads ?? FakeThreadRepository(),
-      ),
-      currentUserIdProvider.overrideWithValue('u1'),
-    ],
-  );
-  await tester.pumpWidget(h.app(const MyListingsScreen()));
-  await tester.pumpAndSettle();
-  return h;
-}
-
 void main() {
   setUpAll(() => initializeDateFormatting('ja_JP'));
 
   testWidgets('状態(掲載中 / 掲載終了 / 取り下げ)・残り日数・操作ボタン', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [
-        _event('e1', '朝市まつり'),
-        _event('e2', 'もうすぐ終わる催し', expiresIn: 5),
-        _event('e3', '終わった催し', expiresIn: -1, expired: true),
-        _event('e4', '取り下げた催し', status: 'withdrawn'),
+        listingEvent('e1', '朝市まつり'),
+        listingEvent('e2', 'もうすぐ終わる催し', expiresIn: 5),
+        listingEvent('e3', '終わった催し', expiresIn: -1, expired: true),
+        listingEvent('e4', '取り下げた催し', status: 'withdrawn'),
       ];
-    await _open(tester, repo);
+    await openMyListings(tester, repo);
 
     expect(find.text(MyListingsScreen.headerNote), findsOneWidget);
     expect(find.text('掲載中'), findsNWidgets(2));
@@ -137,8 +93,8 @@ void main() {
 
   testWidgets('日程の変更: お休みの日を足すと closedDates だけ送り、listing_edited を記録', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')];
-    final h = await _open(tester, repo);
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    final h = await openMyListings(tester, repo);
 
     await tester.tap(find.text('日程・お休みを変更'));
     await tester.pumpAndSettle();
@@ -153,7 +109,7 @@ void main() {
     final update = repo.scheduleUpdates.single;
     expect(update.eventId, 'e1');
     expect(update.patch.toJson(), {
-      'closedDates': [formatYmd(_inDays(3))],
+      'closedDates': [formatYmd(inDays(3))],
     });
     expect(h.logsOf('listing_edited').single['payload'], {'eventId': 'e1'});
     expect(find.text('日程を更新しました'), findsOneWidget);
@@ -162,13 +118,13 @@ void main() {
   testWidgets('日程の変更: 時間を「未定」にすると hours だけ送る。失敗はサーバーの文言を出す', (tester) async {
     const serverMessage = '開催期間を延ばす・別の日に移す変更は、「運営への連絡」から変更の申請をしてください';
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')]
+      ..listings = [listingEvent('e1', '朝市まつり')]
       ..scheduleError = const ApiException(
         code: 'VALIDATION_ERROR',
         message: serverMessage,
         status: 400,
       );
-    await _open(tester, repo);
+    await openMyListings(tester, repo);
 
     await tester.tap(find.text('日程・お休みを変更'));
     await tester.pumpAndSettle();
@@ -184,9 +140,61 @@ void main() {
     expect(find.byType(ScheduleEditSheet), findsOneWidget, reason: '失敗したら閉じない');
   });
 
+  testWidgets('隔週の掲載: 一覧に決まりと次回、日程の変更は今の決まりで始まり、変えたら recurrence だけ送る', (tester) async {
+    final start = inDays(3);
+    final key = EventHours.weekdayKeyOf(start);
+    final day = EventHours.weekdayLabels[key]!;
+    final repo = FakeBusinessRepository(isBusiness: true)
+      ..listings = [
+        listingEvent(
+          'e1',
+          'オープンキャンパス',
+          recurrence: EventRecurrence.biweekly([key]),
+          openDates: [start],
+        ),
+      ];
+    await openMyListings(tester, repo);
+    expect(find.text('隔週$day曜(次回 ${formatOpenDay(start)})'), findsOneWidget);
+
+    await tester.tap(find.text('日程・お休みを変更'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '隔週')).selected, isTrue);
+    expect(find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(start)}(全1日)'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '毎週'));
+    await tester.pump();
+    expect(find.textContaining('(全2日)'), findsOneWidget, reason: '期間は8日なので毎週なら2日');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(repo.scheduleUpdates.single.patch.toJson(), {
+      'recurrence': {
+        'type': 'weekly',
+        'weekdays': [key],
+      },
+    });
+  });
+
+  testWidgets('変更の申請: 事前の予約を選べる(変えない なら送らない)', (tester) async {
+    final repo = FakeBusinessRepository(isBusiness: true)
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    await openMyListings(tester, repo);
+
+    await tester.tap(find.text('運営への連絡'));
+    await tester.pumpAndSettle();
+    expect(find.text('変えない'), findsOneWidget);
+    await tester.tap(find.text('必要'));
+    await tester.pump();
+    await tester.tap(find.text('送る'));
+    await tester.pumpAndSettle();
+    expect(repo.createdRequests.single.draft.toJson(), {
+      'type': 'change',
+      'changes': {'reservationRequired': true},
+    });
+  });
+
   testWidgets('運営への連絡: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')]
+      ..listings = [listingEvent('e1', '朝市まつり')]
       ..requestThreadId = 'sub_e1';
     final threads = FakeThreadRepository(threads: [_thread('sub_e1', 'e1')]);
     threads.messagesByThread['sub_e1'] = [
@@ -199,7 +207,7 @@ void main() {
         mine: true,
       ),
     ];
-    await _open(tester, repo, threads: threads);
+    await openMyListings(tester, repo, threads: threads);
 
     await tester.tap(find.text('運営への連絡'));
     await tester.pumpAndSettle();
@@ -233,8 +241,8 @@ void main() {
 
   testWidgets('運営への連絡: 応答に threadId が無ければ案内だけ出す', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')];
-    await _open(tester, repo);
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    await openMyListings(tester, repo);
 
     await tester.tap(find.text('運営への連絡'));
     await tester.pumpAndSettle();
@@ -250,7 +258,7 @@ void main() {
 
   testWidgets('運営とのやりとり: 未読の印を出し、押すとそのイベントのスレッドを開く', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり'), _event('e2', '親子工作')];
+      ..listings = [listingEvent('e1', '朝市まつり'), listingEvent('e2', '親子工作')];
     final threads = FakeThreadRepository(
       threads: [
         _thread('sub_e1', 'e1', lastOperator: DateTime.utc(2026, 12, 12)),
@@ -266,7 +274,7 @@ void main() {
         createdAt: DateTime.utc(2026, 12, 12),
       ),
     ];
-    await _open(tester, repo, threads: threads);
+    await openMyListings(tester, repo, threads: threads);
 
     expect(find.text(ListingTile.threadLabel), findsNWidgets(2));
     expect(find.byType(UnreadDot), findsOneWidget, reason: 'e1 だけ未読');
@@ -284,8 +292,8 @@ void main() {
 
   testWidgets('運営とのやりとり: スレッドが見つからなければ案内を出す', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')];
-    await _open(tester, repo);
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    await openMyListings(tester, repo);
 
     await tester.tap(find.text(ListingTile.threadLabel));
     await tester.pumpAndSettle();
@@ -295,8 +303,8 @@ void main() {
 
   testWidgets('運営への連絡: 相談は本文が必須', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')];
-    await _open(tester, repo);
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    await openMyListings(tester, repo);
 
     await tester.tap(find.text('運営への連絡'));
     await tester.pumpAndSettle();
@@ -320,8 +328,8 @@ void main() {
 
   testWidgets('取り下げ: 確認のあと withdraw を呼ぶ', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e1', '朝市まつり')];
-    await _open(tester, repo);
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    await openMyListings(tester, repo);
 
     await tester.tap(find.widgetWithText(TextButton, '取り下げ'));
     await tester.pumpAndSettle();
@@ -340,8 +348,8 @@ void main() {
 
   testWidgets('再申請: 元のイベントを渡して「イベント掲載」タブへ移る', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [_event('e3', '終わった催し', expiresIn: -1, expired: true)];
-    final h = await _open(tester, repo);
+      ..listings = [listingEvent('e3', '終わった催し', expiresIn: -1, expired: true)];
+    final h = await openMyListings(tester, repo);
 
     await tester.tap(find.text('再申請'));
     await tester.pump();

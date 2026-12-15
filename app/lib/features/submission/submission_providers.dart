@@ -91,7 +91,8 @@ final submitControllerProvider = NotifierProvider<SubmitController, SubmitState>
 );
 
 /// 再申請の元のイベント(掲載管理の「再申請」で入る)。null なら通常の申請。
-/// 申請フォームはこれを見て、タイトル・場所・説明・料金・時間・時間の補足をコピーする(日付はコピーしない)。
+/// 申請フォームはこれを見て、タイトル・場所・説明・料金・事前の予約・開催日の決め方・時間・時間の補足をコピーする
+/// (日付・お休みの日・「日付を選ぶ」の日付はコピーしない)。
 class ResubmitSourceNotifier extends Notifier<Event?> {
   @override
   Event? build() {

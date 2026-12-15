@@ -1,4 +1,5 @@
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/event_submission.dart';
 import 'package:ehime_navi_app/models/listing_request.dart';
@@ -112,6 +113,20 @@ void main() {
         'closedDates': <String>[],
       },
     );
+    const withRule = SchedulePatch(recurrence: EventRecurrence.biweekly(['sat']));
+    expect(withRule.isEmpty, isFalse);
+    expect(withRule.toJson(), {
+      'recurrence': {
+        'type': 'biweekly',
+        'weekdays': ['sat'],
+      },
+    });
+  });
+
+  test('ListingChanges は reservationRequired を送れる', () {
+    expect(const ListingChanges(reservationRequired: false).toJson(), {
+      'reservationRequired': false,
+    });
   });
 
   test('ListingRequest を読み、スレッドの ID(無ければ null)を持つ', () {

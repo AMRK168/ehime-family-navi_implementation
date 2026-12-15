@@ -5,6 +5,7 @@ import '../../../models/event.dart';
 import '../../../models/price_band.dart';
 import '../../common/format/category_labels.dart';
 import '../../common/format/date_format.dart';
+import '../../common/format/recurrence_format.dart';
 import '../../common/format/schedule_format.dart';
 import 'external_launcher.dart';
 import 'info_row.dart';
@@ -68,6 +69,53 @@ class EventInfoSection extends StatelessWidget {
     }
   }
 
+  /// 日程の行。毎週・隔週などの決まりがある掲載は、決まりと次回の開催日を出す。
+  InfoRow _scheduleRow() {
+    final period = _period();
+    final periodNote = _periodNote();
+    final recurring = recurringScheduleText(
+      event,
+      DateTime.now(),
+      period: period,
+    );
+    if (recurring == null) {
+      return InfoRow(
+        icon: Icons.event_outlined,
+        label: '日程',
+        value: period,
+        note: periodNote,
+      );
+    }
+    final notes = [?recurring.note, ?periodNote];
+    return InfoRow(
+      icon: Icons.event_outlined,
+      label: '日程',
+      value: recurring.value,
+      note: notes.isEmpty ? null : notes.join('\n'),
+      noteIsWarning: recurring.noUpcoming || periodNote != null,
+    );
+  }
+
+  /// 予約の行。予約の要否が分からない(AI収集など)ときは出さない。
+  InfoRow? _reservationRow() => switch (event.reservationRequired) {
+    true => const InfoRow(
+      icon: Icons.how_to_reg_outlined,
+      label: '予約',
+      value: reservationRequiredText,
+      note: reservationRequiredNote,
+    ),
+    false => const InfoRow(
+      icon: Icons.how_to_reg_outlined,
+      label: '予約',
+      value: reservationNotRequiredText,
+    ),
+    null => null,
+  };
+
+  static const String reservationRequiredText = '事前の予約が必要です';
+  static const String reservationRequiredNote = '参加の前に主催者へ申し込んでください';
+  static const String reservationNotRequiredText = '予約は不要です';
+
   @override
   Widget build(BuildContext context) {
     final category = event.category;
@@ -76,6 +124,7 @@ class EventInfoSection extends StatelessWidget {
     final note = event.hoursNote?.trim();
     final closed = closedText(event);
     final priceKnown = event.priceBand != PriceBand.unknown;
+    final reservation = _reservationRow();
     // 不確かな場所名(missingFields)は目的地に使わない。座標があればそれで開く。
     final route = directionsUri(
       event,
@@ -83,12 +132,7 @@ class EventInfoSection extends StatelessWidget {
     );
     return Column(
       children: [
-        InfoRow(
-          icon: Icons.event_outlined,
-          label: '日程',
-          value: _period(),
-          note: _periodNote(),
-        ),
+        _scheduleRow(),
         if (hours != null)
           InfoRow(
             icon: Icons.schedule_outlined,
@@ -111,6 +155,7 @@ class EventInfoSection extends StatelessWidget {
               : unknownPriceText,
           note: priceKnown ? priceNote : null,
         ),
+        ?reservation,
         if (phone != null && phone.isNotEmpty)
           InfoRow(
             icon: Icons.phone_outlined,

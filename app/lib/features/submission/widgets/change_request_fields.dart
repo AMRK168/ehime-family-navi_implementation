@@ -12,6 +12,9 @@ class ChangeRequestDraft {
   final description = TextEditingController();
   final hoursNote = TextEditingController();
   String? priceBand;
+
+  /// 事前の予約(null は変えない)。
+  bool? reservationRequired;
   DateTime? startDate;
   DateTime? endDate;
 
@@ -26,6 +29,7 @@ class ChangeRequestDraft {
     description: _filled(description),
     priceBand: priceBand,
     hoursNote: _filled(hoursNote),
+    reservationRequired: reservationRequired,
     startDate: startDate,
     endDate: endDate,
   );
@@ -38,7 +42,7 @@ class ChangeRequestDraft {
   }
 }
 
-/// 変更の申請の項目(イベント名・場所・説明・料金・時間の補足・開始日・終了日)。
+/// 変更の申請の項目(イベント名・場所・説明・料金・時間の補足・事前の予約・開始日・終了日)。
 class ChangeRequestFields extends StatelessWidget {
   const ChangeRequestFields({
     super.key,
@@ -49,7 +53,11 @@ class ChangeRequestFields extends StatelessWidget {
 
   final ChangeRequestDraft draft;
 
-  /// 料金・日付を変えたとき(親が setState する)。
+  static const String _keep = 'keep';
+  static const String _required = 'required';
+  static const String _notRequired = 'notRequired';
+
+  /// 料金・事前の予約・日付を変えたとき(親が setState する)。
   final VoidCallback onChanged;
   final bool enabled;
 
@@ -102,6 +110,33 @@ class ChangeRequestFields extends StatelessWidget {
           maxLength: 60,
           decoration: const InputDecoration(labelText: '時間の補足'),
         ),
+        Text('事前の予約', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: _keep, label: Text('変えない')),
+            ButtonSegment(value: _required, label: Text('必要')),
+            ButtonSegment(value: _notRequired, label: Text('不要')),
+          ],
+          selected: {
+            switch (draft.reservationRequired) {
+              true => _required,
+              false => _notRequired,
+              null => _keep,
+            },
+          },
+          onSelectionChanged: enabled
+              ? (s) {
+                  draft.reservationRequired = switch (s.first) {
+                    _required => true,
+                    _notRequired => false,
+                    _ => null,
+                  };
+                  onChanged();
+                }
+              : null,
+        ),
+        const SizedBox(height: 16),
         DateFormField(
           label: '開始日',
           value: draft.startDate,

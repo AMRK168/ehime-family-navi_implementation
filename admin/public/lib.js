@@ -170,6 +170,31 @@ export function hoursLabel(hours) {
   return '時間未定';
 }
 
+/** 開催日の決め方(backend の recurrenceLabel と同じ)。 */
+export function recurrenceLabel(r) {
+  const days = (ws) => DAY_ORDER.filter((d) => (ws ?? []).includes(d)).map((d) => DAY_LABELS[d]).join('・');
+  if (!r || r.type === 'daily') return '期間中毎日';
+  if (r.type === 'weekly') return `毎週${days(r.weekdays)}曜`;
+  if (r.type === 'biweekly') return `隔週${days(r.weekdays)}曜`;
+  if (r.type === 'monthly') return `毎月${(r.weeks ?? []).map((w) => `第${w}`).join('・')}${days(r.weekdays)}曜`;
+  if (r.type === 'dates') return `指定日(${(r.dates ?? []).length}日)`;
+  return '期間中毎日';
+}
+
+/** 開催日の一覧(先頭8日まで + 件数)。 */
+export function openDatesLabel(dates) {
+  if (!Array.isArray(dates) || dates.length === 0) return '—';
+  const head = dates.slice(0, 8).map(dateLabel).join('、');
+  return dates.length > 8 ? `${head} ほか(全${dates.length}日)` : `${head}(全${dates.length}日)`;
+}
+
+/** 事前の予約。 */
+export function reservationLabel(v) {
+  if (v === true) return '必要';
+  if (v === false) return '不要';
+  return '未選択(旧い申請)';
+}
+
 /** お休み(曜日ごとの定休日 + 休みの日)。 */
 export function closedLabel(draft) {
   const parts = [];

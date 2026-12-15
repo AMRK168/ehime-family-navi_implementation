@@ -30,6 +30,8 @@ export interface Scheduled {
   endDate: string | null;
   hours?: Hours;
   closedDates?: string[];
+  /** 開催日の一覧(recurrence.ts で展開。昇順)。無ければ期間内の毎日(時間・お休みで判定)。 */
+  openDates?: string[];
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -97,6 +99,8 @@ export function isOpenDay(e: Scheduled, date: string): boolean {
   const span = eventSpan(e.startDate, e.endDate);
   if (!span || date < span.start || date > span.end) return false;
   if (e.closedDates?.includes(date)) return false;
+  // 開催日の決め方(recurrence.ts)を持つ掲載は、展開済みの一覧だけを見る。
+  if (e.openDates) return e.openDates.includes(date);
   const slots = slotsOn(e.hours, date);
   return slots === null || slots.length > 0;
 }
@@ -106,6 +110,10 @@ export function nextOpenDay(e: Scheduled, from: string, until?: string): string 
   const span = eventSpan(e.startDate, e.endDate);
   if (!span) return null;
   const last = until && until < span.end ? until : span.end;
+  if (e.openDates) {
+    const start = from > span.start ? from : span.start;
+    return e.openDates.find((d) => d >= start && d <= last && !e.closedDates?.includes(d)) ?? null;
+  }
   // 曜日のくり返しは7日で一巡するので、お休みの日の数 + 7日 を調べれば足りる(長い期間でも全日は回さない)。
   const limit = (e.closedDates?.length ?? 0) + 8;
   let d = from > span.start ? from : span.start;

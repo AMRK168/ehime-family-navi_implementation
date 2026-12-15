@@ -325,7 +325,7 @@ await check('承認: 運営が指定した座標は manual(期限なし)。自�
     const session = await rt.auth.issueGuest();
     const submit = async (title: string, loc: string) => {
       const r = await handle({ method: 'POST', path: '/submissions', query: {}, headers: {}, userId: session.userId,
-        body: JSON.stringify({ eventDraft: { title, startDate: addDays(TODAY, 5), endDate: addDays(TODAY, 5), locationName: loc, description: 'd', priceBand: 'free' }, applicantContact: '089-111-2222', phonePublishAllowed: false }) }, deps);
+        body: JSON.stringify({ eventDraft: { title, startDate: addDays(TODAY, 5), endDate: addDays(TODAY, 5), locationName: loc, description: 'd', priceBand: 'free', reservationRequired: false }, applicantContact: '089-111-2222', phonePublishAllowed: false }) }, deps);
       return (r.body as { data: { submissionId: string } }).data.submissionId;
     };
     const approve = async (id: string, body: unknown) => handle({ method: 'POST', path: `/admin/submissions/${id}/approve`, query: {}, headers: { 'x-admin-key': 'k' }, userId: undefined, body: JSON.stringify(body) }, deps);

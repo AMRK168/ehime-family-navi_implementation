@@ -13,14 +13,15 @@ import { asObject, optString, reqOneOf, reqString } from '../validation.js';
 
 const MESSAGE_MAX = 1000;
 const CHANGE_LABELS: Record<keyof ListingChanges, string> = {
-  title: 'イベント名', locationName: '場所', description: '説明', priceBand: '料金', hoursNote: '時間の補足',
+  title: 'イベント名', locationName: '場所', description: '説明', priceBand: '料金', hoursNote: '時間の補足', reservationRequired: '事前の予約',
   startDate: '開始日', endDate: '終了日',
 };
 
 function changesText(ch: ListingChanges): string[] {
   return (Object.keys(ch) as (keyof ListingChanges)[]).map((k) => {
     const v = ch[k];
-    const shown = k === 'priceBand' && typeof v === 'string' ? PRICE_LABELS[v as keyof typeof PRICE_LABELS] : v ?? '(空にする)';
+    const shown = k === 'priceBand' && typeof v === 'string' ? PRICE_LABELS[v as keyof typeof PRICE_LABELS]
+      : k === 'reservationRequired' ? (v ? '必要' : '不要') : v ?? '(空にする)';
     return `  ${CHANGE_LABELS[k]}: ${shown}`;
   });
 }

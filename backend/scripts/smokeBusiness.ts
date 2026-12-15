@@ -141,6 +141,28 @@ export async function runBusinessChecks(x: BusinessSmokeCtx): Promise<void> {
   check('事業者のログに isBusiness=true、一般のゲストには付かない', logs.some((l) => l.payload?.eventId === marker && l.isBusiness === true) &&
     logs.some((l) => l.payload?.eventId === `${marker}-guest` && !('isBusiness' in l)));
 
+  section('開催日の決め方(隔週・日付指定)');
+  const datesDraft = { ...x.draft, title: `${run} 指定日`, imageKey: undefined, startDate: addDays(today, 3), endDate: addDays(today, 20),
+    recurrence: { type: 'dates', dates: [addDays(today, 5), addDays(today, 12), addDays(today, 19)] }, reservationRequired: false };
+  const sd = await call('POST', '/submissions', { token: u1.token, body: { ...x.subBase, eventDraft: datesDraft } });
+  const apd = await call('POST', `/admin/submissions/${sd.json.data.submissionId}/approve`, { headers: adm, body: {} });
+  const ev = (await call('GET', `/events/${apd.json.data.eventId}`, { token: u2.token })).json.data;
+  check('指定日の掲載は openDates・recurrence・reservationRequired を返す', ev?.recurrence?.type === 'dates' && ev.openDates.join() === datesDraft.recurrence.dates.join() && ev.reservationRequired === false, ev);
+  check('開催日以外は予約できない / 開催日は予約できる', (await call('POST', '/reservations', { token: u2.token, body: { eventId: ev.eventId, reservedDate: addDays(today, 6) } })).status === 400 &&
+    (await call('POST', '/reservations', { token: u2.token, body: { eventId: ev.eventId, reservedDate: addDays(today, 12) } })).status === 201);
+  const toBi = await sched(ev.eventId, { recurrence: { type: 'biweekly', weekdays: ['sat'] } });
+  check('掲載管理で決まりを隔週に変えると、開催日の一覧も作り直す', toBi.status === 200 && toBi.json.data.recurrence.type === 'biweekly' &&
+    toBi.json.data.openDates.length > 0 && toBi.json.data.openDates.every((d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() === 6), toBi.json);
+  const shr = await sched(ev.eventId, { recurrence: { type: 'dates', dates: [addDays(today, 5)] }, endDate: addDays(today, 10) });
+  check('期間を縮めて指定日を1日にできる', shr.status === 200 && shr.json.data.openDates.join() === addDays(today, 5), shr.json);
+  check('決まりと期間だけで開催日が無い変更は 400', (await sched(ev.eventId, { recurrence: { type: 'weekly', weekdays: ['sun'] }, startDate: addDays(today, 5), endDate: addDays(today, 5) })).status === 400 ||
+    new Date(`${addDays(today, 5)}T00:00:00Z`).getUTCDay() === 0);
+  const allClosed = await sched(ev.eventId, { closedDates: [addDays(today, 5)] });
+  check('お休みで残りの開催日を全部休みにするのは認める(一覧に出なくなる)', allClosed.status === 200 && allClosed.json.data.openDates.length === 0 &&
+    !((await call('GET', `/events?keyword=${encodeURIComponent(`${run} 指定日`)}&limit=50`, { token: u2.token })).json.data as Json[]).some((e) => e.eventId === ev.eventId), allClosed.json);
+  const rr = await call('POST', `/my-listings/${ev.eventId}/requests`, { token: u1.token, body: { type: 'change', changes: { reservationRequired: true } } });
+  check('事前の予約の要否は変更の申請で変えられる', rr.status === 201 && rr.json.data.changes.reservationRequired === true, rr.json);
+
   section('掲載期間・取り下げ');
   const late = await call('POST', '/submissions', { token: u1.token, body: { ...x.subBase, eventDraft: { ...x.draft, title: `${run} 長期`, imageKey: undefined, startDate: addDays(today, 80), endDate: addDays(today, 120) } } });
   const apLate = await call('POST', `/admin/submissions/${late.json.data.submissionId}/approve`, { headers: adm, body: {} });

@@ -1,6 +1,6 @@
 import { requireBusiness, requireOwnedEvent } from '../businessAuth.js';
 import type { AuthedCtx } from '../context.js';
-import { parseSchedulePatch } from '../eventFields.js';
+import { parseSchedulePatch, SCHEDULE_KEYS } from '../eventFields.js';
 import { toEventView } from '../eventView.js';
 import { conflict, ok, type ApiResponse } from '../http.js';
 import { notifyOperator } from '../operatorMail.js';
@@ -27,7 +27,7 @@ export async function updateSchedule(c: AuthedCtx): Promise<ApiResponse> {
   const event = await requireOwnedEvent(c, business, c.params.eventId as string);
   if (event.submissionStatus === 'withdrawn') throw conflict('取り下げた掲載は変更できません');
   const body = asObject(c.body);
-  const extra = Object.keys(body).filter((k) => !['startDate', 'endDate', 'hours', 'closedDates'].includes(k));
+  const extra = Object.keys(body).filter((k) => !(SCHEDULE_KEYS as readonly string[]).includes(k));
   if (extra.length > 0) {
     throw conflict(`日程以外の項目(${extra.join(', ')})は変更できません。「運営への連絡」から変更の申請をしてください`);
   }

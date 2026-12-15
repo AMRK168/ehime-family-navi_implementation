@@ -49,6 +49,10 @@ export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, forOwn
     hours: e.hours ?? UNKNOWN_HOURS,
     closedDates: e.closedDates ?? [],
     hoursNote: e.hoursNote ?? null,
+    // 開催日の決め方と、実際の開催日の一覧。どちらも無ければ期間中毎日(AI 収集など)。
+    recurrence: e.recurrence ?? null,
+    openDates: e.openDates ?? null,
+    reservationRequired: e.reservationRequired ?? null,
   };
   if (e.contactPhone) view.contactPhone = e.contactPhone;
   // Google の place_id(規約上、期限なしで保存・利用できる)。アプリの「地図でルートを見る」で目的地を正確に指すのに使う。

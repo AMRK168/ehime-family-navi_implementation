@@ -3,8 +3,9 @@ import { badRequest } from './http.js';
 import { IMAGE_KEY_RE } from './images.js';
 import { SUBMITTABLE_PRICE_BANDS } from './price.js';
 import { HOURS_NOTE_MAX, parseClosedDates, parseHours, UNKNOWN_HOURS, type Hours } from './schedule.js';
+import { DAILY, expandOpenDates, parseRecurrence, requireOpenDates, type Recurrence } from './recurrence.js';
 import type { EventDraft, EventRecord, ListingChanges } from './types.js';
-import { isObject, optString, reqOneOf, reqString, type JsonObject } from './validation.js';
+import { isObject, optString, reqBoolean, reqOneOf, reqString, type JsonObject } from './validation.js';
 
 // 掲載申請(submissions)・掲載者による日程の変更(my-listings)・変更の申請(requests)で共通の入力検証。
 // 日付はすべて JST の YYYY-MM-DD(business_listing_spec_v2.md 3章。時刻は hours で持つ)。
@@ -40,6 +41,9 @@ export function parseDraft(o: JsonObject): EventDraft {
   const imageKey = optString(o, 'imageKey', 200);
   if (imageKey !== undefined && !IMAGE_KEY_RE.test(imageKey)) throw badRequest('imageKey が不正です');
 
+  const hours = o.hours === undefined ? UNKNOWN_HOURS : parseHours(o.hours);
+  const closedDates = o.closedDates === undefined ? [] : parseClosedDates(o.closedDates, startDate, endDate);
+  const recurrence = o.recurrence === undefined ? DAILY : parseRecurrence(o.recurrence, startDate, endDate);
   return {
     title: reqString(o, 'title', TITLE_MAX),
     startDate,
@@ -48,9 +52,12 @@ export function parseDraft(o: JsonObject): EventDraft {
     description: reqString(o, 'description', DESCRIPTION_MAX),
     imageKey: imageKey ?? null,
     priceBand: reqOneOf(o.priceBand, SUBMITTABLE_PRICE_BANDS, 'priceBand'),
-    hours: o.hours === undefined ? UNKNOWN_HOURS : parseHours(o.hours),
-    closedDates: o.closedDates === undefined ? [] : parseClosedDates(o.closedDates, startDate, endDate),
+    hours,
+    closedDates,
     hoursNote: hoursNoteField(o),
+    recurrence,
+    openDates: requireOpenDates({ startDate, endDate, recurrence, hours, closedDates }),
+    reservationRequired: reqBoolean(o, 'reservationRequired'),
   };
 }
 
@@ -59,14 +66,18 @@ export interface SchedulePatch {
   endDate: string;
   hours: Hours;
   closedDates: string[];
+  recurrence: Recurrence;
+  openDates: string[];
 }
+
+export const SCHEDULE_KEYS = ['startDate', 'endDate', 'hours', 'closedDates', 'recurrence'] as const;
 
 /**
  * 掲載者がすぐ反映できる日程の変更(5章): 開催期間を縮める・開催時間を変える・お休みの日を足す/外す。
  * 期間を延ばす・開催日を移すのは変更の申請(運営の承認)にする。指定しない項目は今の値のまま。
  */
 export function parseSchedulePatch(o: JsonObject, current: EventRecord): SchedulePatch {
-  if (Object.keys(o).every((k) => !['startDate', 'endDate', 'hours', 'closedDates'].includes(k))) {
+  if (Object.keys(o).every((k) => !(SCHEDULE_KEYS as readonly string[]).includes(k))) {
     throw badRequest('変更する項目がありません');
   }
   const curStart = current.startDate as string;
@@ -82,10 +93,24 @@ export function parseSchedulePatch(o: JsonObject, current: EventRecord): Schedul
   const closedDates = o.closedDates === undefined
     ? (current.closedDates ?? []).filter((d) => d >= startDate && d <= endDate)
     : parseClosedDates(o.closedDates, startDate, endDate);
-  return { startDate, endDate, hours, closedDates };
+  // 決まりを指定しなければ今のまま。「日付を選ぶ」は、縮めた期間の外の日付を外す。
+  const recurrence = o.recurrence === undefined ? keepRecurrence(current.recurrence ?? DAILY, startDate, endDate) : parseRecurrence(o.recurrence, startDate, endDate);
+  // 期間・決まり・時間だけで開催日が無いのは入力の誤り(400)。お休みの日で全部休みにするのは認める
+  // (急な事情で残りを全部休む場合。開催日が無くなった掲載は一覧に出なくなる)。
+  requireOpenDates({ startDate, endDate, recurrence, hours, closedDates: [] });
+  const openDates = expandOpenDates({ startDate, endDate, recurrence, hours, closedDates });
+  return { startDate, endDate, hours, closedDates, recurrence, openDates };
 }
 
-const CHANGE_KEYS = ['title', 'locationName', 'description', 'priceBand', 'hoursNote', 'startDate', 'endDate'] as const;
+/** 期間を縮めたときの決まり。「日付を選ぶ」は期間の外の日付を外す(残らなければ 400)。 */
+export function keepRecurrence(r: Recurrence, startDate: string, endDate: string): Recurrence {
+  if (r.type !== 'dates') return r;
+  const dates = r.dates.filter((d) => d >= startDate && d <= endDate);
+  if (dates.length === 0) throw badRequest('選んだ開催日がすべて開催期間の外になります');
+  return { type: 'dates', dates };
+}
+
+const CHANGE_KEYS = ['title', 'locationName', 'description', 'priceBand', 'hoursNote', 'reservationRequired', 'startDate', 'endDate'] as const;
 
 /** 変更の申請の内容。指定された項目だけ検証して返す。1項目以上が必要。 */
 export function parseChanges(v: unknown): ListingChanges {
@@ -98,6 +123,7 @@ export function parseChanges(v: unknown): ListingChanges {
   if (v.description !== undefined) c.description = reqString(v, 'description', DESCRIPTION_MAX);
   if (v.priceBand !== undefined) c.priceBand = reqOneOf(v.priceBand, SUBMITTABLE_PRICE_BANDS, 'priceBand');
   if (v.hoursNote !== undefined) c.hoursNote = hoursNoteField(v);
+  if (v.reservationRequired !== undefined) c.reservationRequired = reqBoolean(v, 'reservationRequired');
   const startDate = dateField(v, 'startDate');
   const endDate = dateField(v, 'endDate');
   if (startDate !== undefined) c.startDate = startDate;

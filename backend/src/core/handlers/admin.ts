@@ -1,6 +1,8 @@
 import { SUBMISSION_STATUSES, MUNICIPALITY_NAMES } from '../constants.js';
 import type { Ctx } from '../context.js';
 import { addDays, isRealDate, jstDateOf, todayJst } from '../dates.js';
+import { keepRecurrence } from '../eventFields.js';
+import { DAILY, requireOpenDates, type Recurrence } from '../recurrence.js';
 import { UNKNOWN_HOURS } from '../schedule.js';
 import { findBusinessOf } from '../businessAuth.js';
 import { coordsFields, inEhime, parseOptionalCoordinates } from '../geo.js';
@@ -32,7 +34,7 @@ function jstTimeOf(value: string): string | null {
  * 料金帯は選んでいないので unknown(承認後に変更の申請で直せる)。
  */
 export function normalizeLegacyDraft(d: EventDraft): EventDraft {
-  if (d.priceBand && d.hours && isRealDate(d.startDate) && isRealDate(d.endDate)) return d;
+  if (d.priceBand && d.hours && d.recurrence && isRealDate(d.startDate) && isRealDate(d.endDate)) return d;
   const startDate = jstDateOf(d.startDate) ?? d.startDate;
   const endDate = jstDateOf(d.endDate) ?? startDate;
   const open = jstTimeOf(d.startDate);
@@ -42,6 +44,9 @@ export function normalizeLegacyDraft(d: EventDraft): EventDraft {
     startDate,
     endDate: endDate < startDate ? startDate : endDate,
     priceBand: d.priceBand ?? 'unknown',
+    recurrence: d.recurrence ?? DAILY,
+    openDates: d.openDates ?? [],
+    reservationRequired: d.reservationRequired ?? null,
     hours: d.hours ?? (open && close && open < close ? { mode: 'daily', slots: [{ open, close }] } : UNKNOWN_HOURS),
     closedDates: d.closedDates ?? [],
     hoursNote: d.hoursNote ?? null,
@@ -54,6 +59,9 @@ interface Period {
   expiresAt: string;
   /** 終了日を掲載期間の上限に合わせて縮めたか */
   clamped: boolean;
+  closedDates: string[];
+  recurrence: Recurrence;
+  openDates: string[];
 }
 
 /** 掲載期間(承認日 + LISTING_MAX_DAYS)。終了日が上限を超えていれば上限に合わせる。開始日が上限より後なら 400。 */
@@ -62,7 +70,12 @@ function periodFor(s: Submission, c: Ctx, today: string): Period {
   const d = s.eventDraft;
   if (d.startDate > expiresAt) throw badRequest(`開始日が掲載期間の上限(${expiresAt})より後のため承認できません`);
   const clamped = d.endDate > expiresAt;
-  return { startDate: d.startDate, endDate: clamped ? expiresAt : d.endDate, expiresAt, clamped };
+  const endDate = clamped ? expiresAt : d.endDate;
+  const closedDates = d.closedDates.filter((x) => x <= endDate);
+  // 開催日は承認時の期間で展開し直す(旧い申請画面の申請・上限に縮めた申請も同じ形にする)。
+  const recurrence = keepRecurrence(d.recurrence, d.startDate, endDate);
+  const openDates = requireOpenDates({ startDate: d.startDate, endDate, recurrence, hours: d.hours, closedDates });
+  return { startDate: d.startDate, endDate, expiresAt, clamped, closedDates, recurrence, openDates };
 }
 
 function buildEvent(s: Submission, c: Ctx, eventId: string, businessId: string, now: string, period: Period, coords: LatLng | null): EventRecord {
@@ -88,8 +101,11 @@ function buildEvent(s: Submission, c: Ctx, eventId: string, businessId: string, 
     submissionStatus: 'published',
     priceBand: d.priceBand,
     hours: d.hours,
-    closedDates: d.closedDates.filter((x) => x <= period.endDate),
+    closedDates: period.closedDates,
     hoursNote: d.hoursNote,
+    recurrence: period.recurrence,
+    openDates: period.openDates,
+    reservationRequired: d.reservationRequired,
     ownerBusinessId: businessId,
     submissionId: s.submissionId,
     approvedAt: now,

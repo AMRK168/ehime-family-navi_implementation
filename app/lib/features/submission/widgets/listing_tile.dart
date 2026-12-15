@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/event.dart';
 import '../../common/format/date_format.dart';
+import '../../common/format/recurrence_format.dart';
 import '../../common/format/schedule_format.dart';
 import '../../thread/widgets/unread_dot.dart';
 import '../listing_status.dart';
@@ -48,6 +49,8 @@ class ListingTile extends StatelessWidget {
     final active = status == ListingStatus.published;
     final notice = expiryNoticeOf(event, today);
     final hours = hoursText(event.hours);
+    // 隔週土曜(次回 12月20日(土))。期間中毎日なら出さない。
+    final recurrence = recurrenceSummary(event, today);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -87,6 +90,8 @@ class ListingTile extends StatelessWidget {
               ),
               style: theme.textTheme.bodySmall,
             ),
+            if (recurrence != null)
+              Text(recurrence, style: theme.textTheme.bodySmall),
             if (hours != null) Text(hours, style: theme.textTheme.bodySmall),
             if (notice != null) ...[
               const SizedBox(height: 4),

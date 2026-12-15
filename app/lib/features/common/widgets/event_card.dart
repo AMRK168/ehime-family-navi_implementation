@@ -52,7 +52,7 @@ class EventCard extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DateBadge(date: event.startDate, endDate: event.endDate),
+                DateBadge.ofEvent(event),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

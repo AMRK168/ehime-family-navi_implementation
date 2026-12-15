@@ -21,6 +21,7 @@ import { dedupeKey, validateAll, validateExtracted } from '../src/collector/vali
 import { createPageFetcher } from '../src/collector/fetchPage.js';
 import { isOpenDay, nextOpenDay, parseClosedDates, parseHours } from '../src/core/schedule.js';
 import { normalizeLegacyDraft } from '../src/core/handlers/admin.js';
+import { expandOpenDates, parseRecurrence, recurrenceLabel, requireOpenDates } from '../src/core/recurrence.js';
 import type { EventDraft } from '../src/core/types.js';
 import { runApproveGeocodeChecks } from './approveGeocodeChecks.js';
 import { sanitizePayload } from '../src/core/sanitize.js';
@@ -209,6 +210,27 @@ await check('旧い申請画面の申請(日時・料金なし)は、日付と�
   const sameTime = normalizeLegacyDraft({ ...legacy, endDate: '2026-12-10T01:00:00.000Z' } as EventDraft);
   assert.deepEqual([sameTime.endDate, sameTime.hours.mode], ['2026-12-10', 'unknown'], '終了=開始(旧画面で終了を空欄)なら時間未定');
 });
+await check('開催日の決め方: 隔週・毎月第n曜日・日付指定・毎週を開催日の一覧に展開する', () => {
+  const base = { startDate: '2026-12-01', endDate: '2027-01-31', hours: { mode: 'daily' as const, slots: [{ open: '10:00', close: '12:00' }] }, closedDates: [] as string[] };
+  // 2026-12-05 は土曜。開始日 12/1(火)の週(11/30 月曜はじまり)から2週ごと → 12/5, 12/19, 1/2, 1/16, 1/30。
+  assert.deepEqual(expandOpenDates({ ...base, recurrence: parseRecurrence({ type: 'biweekly', weekdays: ['sat'] }, base.startDate, base.endDate) }),
+    ['2026-12-05', '2026-12-19', '2027-01-02', '2027-01-16', '2027-01-30']);
+  assert.deepEqual(expandOpenDates({ ...base, recurrence: { type: 'monthly', weeks: [2, 4], weekdays: ['sat'] } }), ['2026-12-12', '2026-12-26', '2027-01-09', '2027-01-23']);
+  assert.deepEqual(expandOpenDates({ ...base, recurrence: { type: 'weekly', weekdays: ['sat', 'sun'] }, endDate: '2026-12-13' }), ['2026-12-05', '2026-12-06', '2026-12-12', '2026-12-13']);
+  assert.deepEqual(expandOpenDates({ ...base, recurrence: { type: 'dates', dates: ['2026-12-06', '2026-12-20'] }, closedDates: ['2026-12-20'] }), ['2026-12-06'], 'お休みの日は除く');
+  const weeklyHours = { mode: 'weekly' as const, days: { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [{ open: '10:00', close: '12:00' }] } };
+  assert.deepEqual(expandOpenDates({ ...base, endDate: '2026-12-13', hours: weeklyHours, recurrence: { type: 'daily' } }), ['2026-12-05', '2026-12-12'], '曜日ごとの時間が無い曜日は除く');
+  assert.throws(() => requireOpenDates({ ...base, endDate: '2026-12-04', recurrence: { type: 'weekly', weekdays: ['sat'] } }), '開催日が無い');
+  assert.throws(() => parseRecurrence({ type: 'dates', dates: ['2027-02-01'] }, base.startDate, base.endDate), '期間外の日付');
+  assert.throws(() => parseRecurrence({ type: 'monthly', weeks: [6], weekdays: ['sat'] }, base.startDate, base.endDate));
+  assert.throws(() => parseRecurrence({ type: 'weekly', weekdays: [] }, base.startDate, base.endDate));
+  assert.equal(recurrenceLabel({ type: 'monthly', weeks: [2, 4], weekdays: ['sat'] }), '毎月第2・第4土曜');
+  assert.equal(recurrenceLabel({ type: 'biweekly', weekdays: ['sun', 'sat'] }), '隔週土・日曜');
+  // 開催日の一覧を持つイベントは、一覧だけで判定する。
+  const e = { startDate: '2026-12-01', endDate: '2027-01-31', openDates: ['2026-12-05', '2026-12-19'], closedDates: [] as string[] };
+  assert.equal(isOpenDay(e, '2026-12-12'), false);
+  assert.equal(nextOpenDay(e, '2026-12-06'), '2026-12-19');
+});
 await check('ページ取得: 本文の受信中の時間切れは「取得の失敗」(fetch)として返す', async () => {
   // 実例(2026-12-03): 宇和島市で本文の受信中に時間切れになり、段階が「保存の失敗」(save)と誤って記録された。
   const slowBody = (async (input: string | URL | Request) => {
@@ -382,7 +404,7 @@ await check('POST /submissions: メール送信が失敗しても申請は保存
     const session = await rt.auth.issueGuest();
     const res = await handle({
       method: 'POST', path: '/submissions', query: {}, headers: {}, userId: session.userId,
-      body: JSON.stringify({ eventDraft: { title: 't', startDate: '2026-12-01', locationName: 'l', description: 'd', priceBand: 'free' }, applicantContact: '090-1111-2222', phonePublishAllowed: false }),
+      body: JSON.stringify({ eventDraft: { title: 't', startDate: '2026-12-01', locationName: 'l', description: 'd', priceBand: 'free', reservationRequired: false }, applicantContact: '090-1111-2222', phonePublishAllowed: false }),
     }, deps);
     assert.equal(res.status, 201);
     assert.equal((await deps.tables.submissions.scan()).length, 1);

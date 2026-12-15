@@ -7,13 +7,15 @@ import '../../core/api/api_error.dart';
 import '../../core/util/date_codec.dart';
 import '../../core/util/open_days.dart';
 import '../../models/event.dart';
+import '../../models/event_recurrence.dart';
 import '../../models/event_submission.dart';
 import '../../repositories/repository_providers.dart';
 import 'hours_draft.dart';
 import 'listings_providers.dart';
+import 'recurrence_draft.dart';
 import 'widgets/schedule_section.dart';
 
-/// 日程・お休みの変更シート(掲載者がすぐ反映できる範囲: 期間を縮める・開催時間・お休みの日)。
+/// 日程・お休みの変更シート(掲載者がすぐ反映できる範囲: 期間を縮める・開催日の決め方・時間・お休みの日)。
 /// 変えた項目だけを `PUT /my-listings/{id}/schedule` で送る。
 class ScheduleEditSheet extends ConsumerStatefulWidget {
   const ScheduleEditSheet({super.key, required this.event});
@@ -44,6 +46,9 @@ class _ScheduleEditSheetState extends ConsumerState<ScheduleEditSheet> {
   );
   late DateTime? _start = _span?.start;
   late DateTime? _end = _span?.end;
+  late RecurrenceDraft _recurrence = RecurrenceDraft.fromRecurrence(
+    widget.event.recurrence,
+  );
   late HoursDraft _hours = HoursDraft.fromHours(widget.event.hours);
   late List<DateTime> _closed = [
     for (final d in widget.event.closedDates) dayOf(d),
@@ -60,11 +65,14 @@ class _ScheduleEditSheetState extends ConsumerState<ScheduleEditSheet> {
     final hours = _hours.toHours();
     final closedChanged =
         _ymd(_closed).join(',') != _ymd(widget.event.closedDates).join(',');
+    final recurrence = _recurrence.toRecurrence();
+    final current = widget.event.recurrence ?? const EventRecurrence.daily();
     return SchedulePatch(
       startDate: _start != null && _start != span.start ? _start : null,
       endDate: _end != null && _end != span.end ? _end : null,
       hours: hours != widget.event.hours ? hours : null,
       closedDates: closedChanged ? _closed : null,
+      recurrence: recurrence != current ? recurrence : null,
     );
   }
 
@@ -148,6 +156,7 @@ class _ScheduleEditSheetState extends ConsumerState<ScheduleEditSheet> {
               ScheduleSection(
                 start: _start,
                 end: _end,
+                recurrence: _recurrence,
                 hours: _hours,
                 closedDates: _closed,
                 enabled: !_saving,
@@ -156,8 +165,11 @@ class _ScheduleEditSheetState extends ConsumerState<ScheduleEditSheet> {
                 lastDate: span.end,
                 endLabel: '終了日',
                 endClearable: false,
+                // 急な事情で残りを全部お休みにするのは認める(サーバーも同じ)。
+                allowAllClosed: true,
                 onStartChanged: (v) => setState(() => _start = v),
                 onEndChanged: (v) => setState(() => _end = v),
+                onRecurrenceChanged: (v) => setState(() => _recurrence = v),
                 onHoursChanged: (v) => setState(() => _hours = v),
                 onClosedDatesChanged: (v) => setState(() => _closed = v),
               ),

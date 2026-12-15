@@ -1,4 +1,5 @@
 import '../core/util/date_codec.dart';
+import 'event_recurrence.dart';
 import 'event_schedule.dart';
 
 /// 掲載申請の本文(`eventDraft`)。api_contract 2.4 / business_listing_spec_v2.md 3章。
@@ -10,11 +11,13 @@ class EventDraft {
     required this.locationName,
     required this.description,
     required this.priceBand,
+    required this.reservationRequired,
     this.endDate,
     this.imageKey,
     this.hours = const EventHours.unknown(),
     this.closedDates = const [],
     this.hoursNote,
+    this.recurrence = const EventRecurrence.daily(),
   });
 
   final String title;
@@ -40,6 +43,12 @@ class EventDraft {
   /// 時間の補足(60字以内)。空なら送らない。
   final String? hoursNote;
 
+  /// 開催日の決め方(既定は期間中毎日)。
+  final EventRecurrence recurrence;
+
+  /// 事前の予約が必要か(必須)。
+  final bool reservationRequired;
+
   /// 画像のアップロード後に imageKey だけ差し替える。
   EventDraft withImageKey(String? key) => EventDraft(
     title: title,
@@ -48,10 +57,12 @@ class EventDraft {
     locationName: locationName,
     description: description,
     priceBand: priceBand,
+    reservationRequired: reservationRequired,
     imageKey: key,
     hours: hours,
     closedDates: closedDates,
     hoursNote: hoursNote,
+    recurrence: recurrence,
   );
 
   Map<String, dynamic> toJson() {
@@ -67,6 +78,8 @@ class EventDraft {
       'hours': hours.toJson(),
       'closedDates': [for (final d in closedDates) formatYmd(d)],
       if (note != null && note.isNotEmpty) 'hoursNote': note,
+      'recurrence': recurrence.toJson(),
+      'reservationRequired': reservationRequired,
     };
   }
 }
@@ -138,6 +151,7 @@ class SchedulePatch {
     this.endDate,
     this.hours,
     this.closedDates,
+    this.recurrence,
   });
 
   final DateTime? startDate;
@@ -145,11 +159,15 @@ class SchedulePatch {
   final EventHours? hours;
   final List<DateTime>? closedDates;
 
+  /// 開催日の決め方(変えたときだけ)。
+  final EventRecurrence? recurrence;
+
   bool get isEmpty =>
       startDate == null &&
       endDate == null &&
       hours == null &&
-      closedDates == null;
+      closedDates == null &&
+      recurrence == null;
 
   Map<String, dynamic> toJson() => {
     if (startDate != null) 'startDate': formatYmd(startDate!),
@@ -157,5 +175,6 @@ class SchedulePatch {
     if (hours != null) 'hours': hours!.toJson(),
     if (closedDates != null)
       'closedDates': [for (final d in closedDates!) formatYmd(d)],
+    if (recurrence != null) 'recurrence': recurrence!.toJson(),
   };
 }

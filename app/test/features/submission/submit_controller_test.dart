@@ -5,6 +5,7 @@ import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/features/submission/picked_image.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/event_submission.dart';
 import 'package:ehime_navi_app/models/price_band.dart';
@@ -27,6 +28,8 @@ final _draft = EventDraft(
   hours: const EventHours.daily([TimeSlot(open: '10:00', close: '17:00')]),
   closedDates: [DateTime(2026, 12, 8)],
   hoursNote: ' 最終受付は16:30 ',
+  recurrence: const EventRecurrence.weekly(['sun', 'sat']),
+  reservationRequired: true,
 );
 
 Future<bool> _submit(
@@ -70,7 +73,7 @@ void main() {
     expect(h.container.read(submitControllerProvider).phase, SubmitPhase.done);
   });
 
-  test('送る内容: 日付は YYYY-MM-DD だけ、料金帯・時間・お休み・時間の補足を含む', () async {
+  test('送る内容: 日付は YYYY-MM-DD だけ、料金帯・開催日の決め方・事前の予約・時間・お休み・時間の補足を含む', () async {
     final (h, repo) = await _setup();
     expect(await _submit(h.container), isTrue);
     expect(repo.submitted!.toJson(), {
@@ -89,6 +92,11 @@ void main() {
         },
         'closedDates': ['2026-12-08'],
         'hoursNote': '最終受付は16:30',
+        'recurrence': {
+          'type': 'weekly',
+          'weekdays': ['sun', 'sat'],
+        },
+        'reservationRequired': true,
       },
       'applicantContact': _phone,
       'phonePublishAllowed': false,

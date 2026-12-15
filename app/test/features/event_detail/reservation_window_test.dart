@@ -1,5 +1,6 @@
 import 'package:ehime_navi_app/features/event_detail/reservation_window.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -139,6 +140,51 @@ void main() {
       expect(w.unavailableReason, '予約できる開催日がありません');
       expect(w.isSelectable(DateTime(2026, 11, 10)), isFalse);
     });
+  });
+
+  test('開催日の一覧がある掲載: 最初の開催日から最後の開催日まで、一覧の日だけ選べる', () {
+    // 隔週土曜。2026-11-14・11-28・12-12 が開催日(11-10 は火曜)。
+    final w = ReservationWindow.of(
+      Event(
+        eventId: 'e1',
+        title: 't',
+        source: EventSource.userSubmitted,
+        startDate: DateTime(2026, 11, 3),
+        endDate: DateTime(2026, 12, 20),
+        recurrence: const EventRecurrence.biweekly(['sat']),
+        openDates: [
+          DateTime(2026, 11, 7),
+          DateTime(2026, 11, 14),
+          DateTime(2026, 11, 28),
+          DateTime(2026, 12, 12),
+        ],
+      ),
+      now,
+    );
+    expect(w.isAvailable, isTrue);
+    expect(w.first, DateTime(2026, 11, 14), reason: '11/7 は過ぎている');
+    expect(w.last, DateTime(2026, 12, 12), reason: '終了日 12/20 ではなく最後の開催日');
+    expect(w.isSelectable(DateTime(2026, 11, 14)), isTrue);
+    expect(w.isSelectable(DateTime(2026, 11, 21)), isFalse, reason: '開催しない週の土曜');
+    expect(w.isSelectable(DateTime(2026, 11, 15)), isFalse, reason: '開催日でない');
+    expect(w.isSelectable(DateTime(2026, 11, 28)), isTrue);
+  });
+
+  test('開催日の一覧が今日より前だけなら予約できない', () {
+    final w = ReservationWindow.of(
+      Event(
+        eventId: 'e1',
+        title: 't',
+        source: EventSource.userSubmitted,
+        startDate: DateTime(2026, 11, 1),
+        endDate: DateTime(2026, 11, 30),
+        recurrence: EventRecurrence.dates([DateTime(2026, 11, 3)]),
+        openDates: [DateTime(2026, 11, 3)],
+      ),
+      now,
+    );
+    expect(w.isAvailable, isFalse);
+    expect(w.unavailableReason, '予約できる開催日がありません');
   });
 
   test('当日開催の最終日は今日だけ選べる', () {

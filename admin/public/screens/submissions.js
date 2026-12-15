@@ -1,6 +1,7 @@
 // 1. 申請: 状態で絞り込んだ一覧と、内容・スレッド・承認/見送り。
 import {
-  api, closedLabel, emptyState, enc, filterTabs, h, hoursLabel, infoList, jst, periodLabel, priceLabel, submissionBadge,
+  api, closedLabel, emptyState, enc, filterTabs, h, hoursLabel, infoList, jst, openDatesLabel, periodLabel, priceLabel,
+  recurrenceLabel, reservationLabel, submissionBadge,
 } from '../lib.js';
 import { renderThread } from '../thread-view.js';
 import { approvePanel, approveResult, rejectPanel } from './submission-actions.js';
@@ -47,9 +48,12 @@ async function renderDetail(root, id, ctx) {
     h('h3', {}, '申請の内容'),
     infoList([
       ['日程', periodLabel(d.startDate, d.endDate)],
+      ['開催日の決め方', recurrenceLabel(d.recurrence)],
+      ['開催日', openDatesLabel(d.openDates)],
       ['時間', d.hoursNote ? `${hoursLabel(d.hours)}(${d.hoursNote})` : hoursLabel(d.hours)],
       ['お休み', closedLabel(d)],
       ['料金', priceLabel(d.priceBand)],
+      ['事前の予約', reservationLabel(d.reservationRequired)],
       ['場所', d.locationName ?? '—'],
       ['説明', h('div', { class: 'prewrap' }, d.description ?? '—')],
       ['画像', d.imageKey ? `あり(${d.imageKey})` : 'なし'],

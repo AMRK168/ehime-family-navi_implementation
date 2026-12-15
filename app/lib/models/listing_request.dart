@@ -14,6 +14,7 @@ class ListingChanges {
     this.description,
     this.priceBand,
     this.hoursNote,
+    this.reservationRequired,
     this.startDate,
     this.endDate,
   });
@@ -23,6 +24,9 @@ class ListingChanges {
   final String? description;
   final String? priceBand;
   final String? hoursNote;
+
+  /// 事前の予約が必要か(変えるときだけ)。
+  final bool? reservationRequired;
   final DateTime? startDate;
   final DateTime? endDate;
 
@@ -34,6 +38,7 @@ class ListingChanges {
     if (description != null) 'description': description,
     if (priceBand != null) 'priceBand': priceBand,
     if (hoursNote != null) 'hoursNote': hoursNote,
+    if (reservationRequired != null) 'reservationRequired': reservationRequired,
     if (startDate != null) 'startDate': formatYmd(startDate!),
     if (endDate != null) 'endDate': formatYmd(endDate!),
   };

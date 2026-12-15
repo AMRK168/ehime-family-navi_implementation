@@ -12,6 +12,7 @@ const FIELDS = [
   ['locationName', '場所'],
   ['priceBand', '料金'],
   ['hoursNote', '時間の補足'],
+  ['reservationRequired', '事前の予約'],
   ['description', '説明'],
 ];
 
@@ -19,6 +20,7 @@ function show(key, value) {
   if (value === undefined) return '—';
   if (value === null || value === '') return '(空にする)';
   if (key === 'priceBand') return priceLabel(value);
+  if (key === 'reservationRequired') return value ? '必要' : '不要';
   if (key === 'startDate' || key === 'endDate') return dateLabel(value);
   return String(value);
 }

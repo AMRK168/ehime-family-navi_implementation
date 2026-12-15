@@ -1,8 +1,9 @@
 // api_contract_v2.md / backend_spec_v2.md / requirements.md 6章 / business_listing_spec_v2.md に準拠した型。
 import type { PriceBand } from './price.js';
+import type { Recurrence } from './recurrence.js';
 import type { Hours } from './schedule.js';
 
-export type { PriceBand, Hours };
+export type { PriceBand, Hours, Recurrence };
 
 export type EventSource = 'ai_collected' | 'user_submitted';
 export type Completeness = 'full' | 'partial';
@@ -37,6 +38,12 @@ export interface EventRecord {
   closedDates?: string[];
   /** 時間の補足(60字以内)。 */
   hoursNote?: string | null;
+  /** 開催日の決め方(利用者の掲載のみ)。無ければ期間中毎日。 */
+  recurrence?: Recurrence;
+  /** 実際の開催日の一覧(recurrence・時間・お休みから展開。昇順)。無ければ期間内の毎日。 */
+  openDates?: string[];
+  /** 事前の予約が必要か。null / 無し = 不明(AI 収集)。 */
+  reservationRequired?: boolean | null;
   /** 掲載した事業者(利用者の掲載のみ)。編集の権限の判定に使う。API には出さない。 */
   ownerBusinessId?: string;
   /** 運営が承認した日時。 */
@@ -103,6 +110,11 @@ export interface EventDraft {
   hours: Hours;
   closedDates: string[];
   hoursNote: string | null;
+  recurrence: Recurrence;
+  /** recurrence から展開した開催日(申請の時点)。 */
+  openDates: string[];
+  /** 事前の予約が必要か(旧い申請画面の申請は null)。 */
+  reservationRequired: boolean | null;
 }
 
 export type SubmissionStatus = 'received' | 'approved' | 'rejected' | 'published';
@@ -184,6 +196,7 @@ export interface ListingChanges {
   description?: string;
   priceBand?: PriceBand;
   hoursNote?: string | null;
+  reservationRequired?: boolean;
   startDate?: string;
   endDate?: string;
 }

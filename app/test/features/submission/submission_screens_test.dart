@@ -3,6 +3,7 @@ import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
 import 'package:ehime_navi_app/features/submission/event_submit_screen.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
+import 'package:ehime_navi_app/features/submission/widgets/recurrence_form_field.dart';
 import 'package:ehime_navi_app/features/submission/widgets/resubmit_banner.dart';
 import 'package:ehime_navi_app/features/submission/widgets/submission_history_section.dart';
 import 'package:ehime_navi_app/features/submission/widgets/submit_done_view.dart';
@@ -10,6 +11,7 @@ import 'package:ehime_navi_app/features/thread/thread_providers.dart';
 import 'package:ehime_navi_app/features/thread/thread_screen.dart';
 import 'package:ehime_navi_app/features/thread/widgets/unread_dot.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/price_band.dart';
 import 'package:ehime_navi_app/models/thread.dart';
@@ -17,6 +19,7 @@ import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import '../support/fakes.dart';
 import '../support/harness.dart';
@@ -83,8 +86,72 @@ void main() {
     expect(find.text('開始日を選んでください'), findsOneWidget);
     expect(find.text('参加費を選んでください'), findsOneWidget);
     expect(find.text('掲載の可否を選んでください'), findsOneWidget);
+    expect(find.text('事前の予約が必要かどうかを選んでください'), findsOneWidget);
     expect(find.text('連絡先の電話番号を入力してください'), findsOneWidget);
     expect(repo.calls, isEmpty);
+  });
+
+  testWidgets('開催日の決め方: 開催日が1日も無ければ送信できない。決まりと事前の予約を送る', (tester) async {
+    final (_, repo) = await _open(tester);
+    final today = DateTime.now();
+    final todayKey = EventHours.weekdayKeyOf(today);
+    final otherKey = EventHours.weekdayKeyOf(today.add(const Duration(days: 1)));
+    Finder weekdayChip(String key) =>
+        find.widgetWithText(FilterChip, EventHours.weekdayLabels[key]!);
+
+    await _type(tester, 'イベント名', '朝市まつり');
+    await _type(tester, '場所', '松山城');
+    await _type(tester, '説明(短文)', '地元の朝市です');
+    await _type(tester, '連絡先の電話番号(必須)', _phone);
+    await _pickStartToday(tester);
+    expect(find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(today)}(全1日)'), findsOneWidget);
+
+    // 1日だけの催しで、今日と違う曜日を選ぶ → 開催日が無い。
+    await tester.tap(find.widgetWithText(ChoiceChip, '毎週'));
+    await tester.pump();
+    await tester.tap(weekdayChip(otherKey));
+    await tester.pump();
+    expect(find.text(kNoOpenDaysMessage), findsOneWidget);
+    await tester.tap(find.text('体験無料'));
+    await tester.tap(find.text('必要(参加の前に主催者へ申し込む)'));
+    await tester.tap(find.text('掲載しない(運営連絡用のみ)'));
+    await tester.pump();
+    await tester.tap(find.text('申請する'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, isEmpty, reason: '開催日が無いので送らない');
+    expect(find.text(kNoOpenDaysMessage), findsOneWidget, reason: '同じ文を2回出さない');
+
+    await tester.tap(weekdayChip(otherKey));
+    await tester.pump();
+    await tester.tap(weekdayChip(todayKey));
+    await tester.pump();
+    expect(find.text(kNoOpenDaysMessage), findsNothing);
+    await tester.tap(find.text('申請する'));
+    await tester.pumpAndSettle();
+
+    final draft = repo.submitted!.eventDraft.toJson();
+    expect(draft['recurrence'], {
+      'type': 'weekly',
+      'weekdays': [todayKey],
+    });
+    expect(draft['reservationRequired'], isTrue);
+  });
+
+  testWidgets('再申請: 「日付を選ぶ」は決め方だけコピーし、日付は空にする', (tester) async {
+    final previous = Event(
+      eventId: 'evt_old',
+      title: '体験会',
+      source: EventSource.userSubmitted,
+      recurrence: EventRecurrence.dates([DateTime(2026, 9, 5)]),
+      reservationRequired: false,
+    );
+    await _open(tester, resubmit: previous);
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '日付を選ぶ'),
+    );
+    expect(chip.selected, isTrue);
+    expect(find.byType(InputChip), findsNothing);
+    expect(find.text('開催日を追加'), findsOneWidget);
   });
 
   testWidgets('入力 → 申請 → 完了表示。日付だけ・料金帯・時間を送り、電話番号は残らない', (tester) async {
@@ -112,6 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('10:00〜17:00'), findsOneWidget);
     await tester.tap(find.text('体験無料'));
+    await tester.tap(find.text('不要(当日そのまま参加できる)'));
     await tester.tap(find.text('掲載しない(運営連絡用のみ)'));
     await tester.pump();
 
@@ -135,6 +203,8 @@ void main() {
       ],
     });
     expect(draft['closedDates'], isEmpty);
+    expect(draft['recurrence'], {'type': 'daily'});
+    expect(draft['reservationRequired'], isFalse);
     expect(draft['hoursNote'], '最終受付は11:30');
     expect(draft['title'], '朝市まつり');
     expect(sent.applicantContact, _phone);
@@ -226,6 +296,7 @@ void main() {
   });
 
   testWidgets('再申請: 前回の内容をコピー(日付は空)し、previousEventId を送る', (tester) async {
+    final todayKey = EventHours.weekdayKeyOf(DateTime.now());
     final previous = Event(
       eventId: 'evt_old',
       title: '親子工作教室',
@@ -237,6 +308,9 @@ void main() {
       priceBand: PriceBand.upTo3000,
       hours: const EventHours.daily([TimeSlot(open: '09:00', close: '12:00')]),
       hoursNote: '最終受付は11:00',
+      // 今日の曜日の隔週にしておく(開始日を今日にしたとき開催日が1日になる)。
+      recurrence: EventRecurrence.biweekly([todayKey]),
+      reservationRequired: true,
     );
     final (h, repo) = await _open(tester, resubmit: previous);
 
@@ -263,6 +337,11 @@ void main() {
     expect(sent.previousEventId, 'evt_old');
     expect(sent.eventDraft.priceBand, PriceBand.upTo3000);
     expect(sent.eventDraft.hours.slots.single.open, '09:00');
+    expect(sent.eventDraft.recurrence.toJson(), {
+      'type': 'biweekly',
+      'weekdays': [todayKey],
+    });
+    expect(sent.eventDraft.reservationRequired, isTrue, reason: '事前の予約もコピー');
     expect(h.container.read(resubmitSourceProvider), isNull);
   });
 }

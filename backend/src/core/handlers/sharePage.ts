@@ -1,5 +1,7 @@
 import type { Ctx } from '../context.js';
-import { eventSpan } from '../dates.js';
+import { eventSpan, todayJst } from '../dates.js';
+import { recurrenceLabel } from '../recurrence.js';
+import { nextOpenDay } from '../schedule.js';
 import { isPublished, toEventView } from '../eventView.js';
 import { okHtml, type ApiResponse } from '../http.js';
 import type { EventRecord } from '../types.js';
@@ -28,7 +30,13 @@ function dateLabel(ymd: string): string {
 export function previewDescription(e: EventRecord): string {
   const parts: string[] = [];
   const span = eventSpan(e.startDate, e.endDate);
-  if (span) parts.push(span.start === span.end ? dateLabel(span.start) : `${dateLabel(span.start)}〜${dateLabel(span.end)}`);
+  if (span && e.openDates && e.recurrence && e.recurrence.type !== 'daily' && span.start !== span.end) {
+    // とびとびの開催日(隔週土曜など)は、期間だけだと毎日やっているように見えるので、決まりと次の開催日を出す。
+    const next = nextOpenDay(e, todayJst());
+    parts.push(next ? `${recurrenceLabel(e.recurrence)} 次回 ${dateLabel(next)}` : recurrenceLabel(e.recurrence));
+  } else if (span) {
+    parts.push(span.start === span.end ? dateLabel(span.start) : `${dateLabel(span.start)}〜${dateLabel(span.end)}`);
+  }
   if (e.locationName?.trim()) parts.push(e.locationName.trim());
   if (e.source === 'ai_collected' && e.sourceUrl) {
     try {

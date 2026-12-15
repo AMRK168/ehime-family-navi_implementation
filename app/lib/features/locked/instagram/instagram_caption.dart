@@ -1,5 +1,8 @@
+import '../../../core/util/open_days.dart';
 import '../../../models/event.dart';
+import '../../../models/event_recurrence.dart';
 import '../../common/format/date_format.dart';
+import '../../common/format/recurrence_format.dart';
 import '../../common/format/schedule_format.dart';
 import '../../settings/attribute_options.dart';
 
@@ -58,9 +61,18 @@ String buildCaption(
   Event event, {
   required PostKind kind,
   bool includeDescription = true,
+  DateTime? now,
 }) {
   final lines = <String>[kind.opening, event.title];
-  if (event.startDate != null || event.endDate != null) {
+  // 隔週などの決まりがある掲載は、期間の代わりに決まりと次回の開催日(例: 隔週土曜(次回 12月20日(土)))。
+  final next = hasRecurrenceRule(event)
+      ? nextOpenDay(event, now ?? DateTime.now())
+      : null;
+  if (next != null) {
+    lines.add(
+      '📅 ${recurrenceLabel(event.recurrence)}(次回 ${formatOpenDay(next)})',
+    );
+  } else if (event.startDate != null || event.endDate != null) {
     final period = formatEventPeriod(
       event.startDate,
       event.endDate,

@@ -1,4 +1,5 @@
 import '../core/util/date_codec.dart';
+import 'event_recurrence.dart';
 import 'event_schedule.dart';
 import 'price_band.dart';
 
@@ -43,6 +44,9 @@ class Event {
     this.approvedAt,
     this.expiresAt,
     this.expired = false,
+    this.recurrence,
+    this.openDates,
+    this.reservationRequired,
   });
 
   final String eventId;
@@ -114,6 +118,16 @@ class Event {
   /// 掲載期間を過ぎたか(`/my-listings` のみ)。
   final bool expired;
 
+  /// 開催日の決め方。null は期間中毎日(AI収集・古い掲載)。
+  final EventRecurrence? recurrence;
+
+  /// 実際の開催日の一覧(ローカル日付の0時・昇順)。保存時にサーバーが決まりから展開する
+  /// (曜日ごとの時間で休みの曜日・お休みの日は除かれている)。null なら期間・時間・お休みで判定する。
+  final List<DateTime>? openDates;
+
+  /// 事前の予約が必要か。null は不明(AI収集)。
+  final bool? reservationRequired;
+
   bool get isAiCollected => source == EventSource.aiCollected;
   bool get isPartial => completeness == 'partial';
   bool get isWithdrawn => submissionStatus == 'withdrawn';
@@ -158,6 +172,14 @@ class Event {
     approvedAt: parseDateTime(json['approvedAt']),
     expiresAt: parseDateTime(json['expiresAt']),
     expired: json['expired'] as bool? ?? false,
+    recurrence: EventRecurrence.fromJson(json['recurrence']),
+    openDates: json['openDates'] is List
+        ? [
+            for (final d in json['openDates'] as List<dynamic>)
+              ?parseDateTime(d),
+          ]
+        : null,
+    reservationRequired: json['reservationRequired'] as bool?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -196,5 +218,10 @@ class Event {
     'approvedAt': toApiDateTime(approvedAt),
     'expiresAt': expiresAt == null ? null : formatYmd(expiresAt!),
     'expired': expired,
+    'recurrence': recurrence?.toJson(),
+    'openDates': openDates == null
+        ? null
+        : [for (final d in openDates!) formatYmd(d)],
+    'reservationRequired': reservationRequired,
   };
 }

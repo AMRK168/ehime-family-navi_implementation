@@ -2,9 +2,13 @@ import 'package:dio/dio.dart';
 import 'package:ehime_navi_app/app/theme.dart';
 import 'package:ehime_navi_app/core/analytics/analytics_service.dart';
 import 'package:ehime_navi_app/core/storage/local_prefs.dart';
+import 'package:ehime_navi_app/core/util/recurrence_dates.dart';
+import 'package:ehime_navi_app/features/common/format/date_format.dart';
+import 'package:ehime_navi_app/features/common/format/recurrence_format.dart';
 import 'package:ehime_navi_app/features/event_detail/event_detail_screen.dart';
 import 'package:ehime_navi_app/features/event_detail/widgets/event_info_section.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/price_band.dart';
 import 'package:ehime_navi_app/models/reservation.dart';
@@ -212,6 +216,64 @@ void main() {
     expect([...ys]..sort(), ys);
   });
 
+  testWidgets('隔週: 日程は「隔週土曜(期間)」と次回の開催日。予約が必要なら予約の行を料金の後に出す', (tester) async {
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day + 1);
+    final end = DateTime(today.year, today.month, today.day + 40);
+    final key = EventHours.weekdayKeyOf(start);
+    final recurrence = EventRecurrence.biweekly([key]);
+    await _pump(
+      tester,
+      Event(
+        eventId: 'e1',
+        title: 'オープンキャンパス',
+        source: EventSource.userSubmitted,
+        startDate: start,
+        endDate: end,
+        startHasTime: false,
+        endHasTime: false,
+        priceBand: PriceBand.free,
+        hours: const EventHours.daily([TimeSlot(open: '10:00', close: '12:00')]),
+        recurrence: recurrence,
+        openDates: expandOpenDates(start: start, end: end, recurrence: recurrence),
+        reservationRequired: true,
+      ),
+    );
+    final label = '隔週${EventHours.weekdayLabels[key]}曜';
+    expect(find.text('$label(${formatEventPeriod(start, end, startHasTime: false, endHasTime: false)})'), findsOneWidget);
+    expect(find.text('次回 ${formatOpenDay(start)}'), findsOneWidget);
+    expect(find.text(EventInfoSection.reservationRequiredText), findsOneWidget);
+    expect(find.text(EventInfoSection.reservationRequiredNote), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('予約')).dy,
+      greaterThan(tester.getTopLeft(find.text('料金')).dy),
+    );
+  });
+
+  testWidgets('日付を選ぶ(これからの開催日が6日以下): 日付を並べる。予約が不要なら「予約は不要です」', (tester) async {
+    final today = DateTime.now();
+    final a = DateTime(today.year, today.month, today.day + 2);
+    final b = DateTime(today.year, today.month, today.day + 9);
+    await _pump(
+      tester,
+      Event(
+        eventId: 'e1',
+        title: '体験会',
+        source: EventSource.userSubmitted,
+        startDate: DateTime(today.year, today.month, today.day + 1),
+        endDate: DateTime(today.year, today.month, today.day + 20),
+        startHasTime: false,
+        endHasTime: false,
+        recurrence: EventRecurrence.dates([a, b]),
+        openDates: [a, b],
+        reservationRequired: false,
+      ),
+    );
+    expect(find.text('${formatOpenDay(a)}、${formatOpenDay(b)}'), findsOneWidget);
+    expect(find.text(EventInfoSection.reservationNotRequiredText), findsOneWidget);
+    expect(find.text(EventInfoSection.reservationRequiredNote), findsNothing);
+  });
+
   testWidgets('AI収集(日付だけ・時間不明): 時刻不明の案内と「料金は主催者にご確認ください」', (tester) async {
     final today = DateTime.now();
     await _pump(
@@ -230,6 +292,7 @@ void main() {
     expect(find.text('お休み'), findsNothing);
     expect(find.text(EventInfoSection.unknownPriceText), findsOneWidget);
     expect(find.text(EventInfoSection.priceNote), findsNothing);
+    expect(find.text('予約'), findsNothing, reason: '予約の要否が不明なら出さない');
   });
 
   testWidgets('欠けた項目は「—」', (tester) async {

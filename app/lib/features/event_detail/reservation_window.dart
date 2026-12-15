@@ -5,7 +5,7 @@ import '../../models/event.dart';
 
 /// 予約できる日付の範囲。
 /// 「イベント期間 ∩ 今日以降 ∩ 掲載期限(displayDeadline)以内」のうち、開催日([isOpenOn])だけ選べる。
-/// [first] は最初の開催日。日付はすべて端末のローカル日付。
+/// [first] は最初の開催日、[last] は最後の開催日。日付はすべて端末のローカル日付。
 @immutable
 class ReservationWindow {
   const ReservationWindow._({
@@ -57,9 +57,11 @@ class ReservationWindow {
       return const ReservationWindow._(unavailableReason: '予約の受付期限を過ぎています');
     }
     final firstOpen = nextOpenDay(event, from, until: last);
-    if (firstOpen == null) {
+    // カレンダーは最初の開催日から最後の開催日まで(開催日の一覧がある掲載はその一覧の範囲)。
+    final lastOpen = lastOpenDay(event, from, until: last);
+    if (firstOpen == null || lastOpen == null) {
       return const ReservationWindow._(unavailableReason: '予約できる開催日がありません');
     }
-    return ReservationWindow._(first: firstOpen, last: last, event: event);
+    return ReservationWindow._(first: firstOpen, last: lastOpen, event: event);
   }
 }

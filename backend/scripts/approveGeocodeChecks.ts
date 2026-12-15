@@ -20,7 +20,7 @@ async function withApp<T>(geocoder: Geocoder, fn: (app: { submit: (loc: string) 
     const submit = async (loc: string) => {
       const res = await handle({
         method: 'POST', path: '/submissions', query: {}, headers: {}, userId: session.userId,
-        body: JSON.stringify({ eventDraft: { title: '座標テスト', startDate: '2026-12-01', locationName: loc, description: 'd', priceBand: 'free' }, applicantContact: '089-111-2222', phonePublishAllowed: false }),
+        body: JSON.stringify({ eventDraft: { title: '座標テスト', startDate: '2026-12-01', locationName: loc, description: 'd', priceBand: 'free', reservationRequired: false }, applicantContact: '089-111-2222', phonePublishAllowed: false }),
       }, deps);
       return (res.body as { data: { submissionId: string } }).data.submissionId;
     };

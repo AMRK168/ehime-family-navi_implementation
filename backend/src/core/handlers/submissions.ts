@@ -6,6 +6,7 @@ import { newId } from '../ids.js';
 import { notifyOperator } from '../operatorMail.js';
 import { postMessage } from '../threads.js';
 import { PRICE_LABELS } from '../price.js';
+import { recurrenceLabel } from '../recurrence.js';
 import { closedLabel, hoursLabel } from '../schedule.js';
 import type { Submission } from '../types.js';
 import { asObject, optString, reqBoolean, reqString } from '../validation.js';
@@ -34,7 +35,9 @@ function mailSummary(s: Submission): { subject: string; body: string } {
       ...(s.previousEventId ? [`再申請(元のイベント): ${s.previousEventId}`] : []),
       `イベント名: ${d.title}`,
       `開催期間: ${d.startDate} 〜 ${d.endDate}`,
+      `開催日: ${recurrenceLabel(d.recurrence)}(${d.openDates.length}日。最初 ${d.openDates[0] ?? '-'}、最後 ${d.openDates.at(-1) ?? '-'})`,
       `時間: ${hoursLabel(d.hours)}${d.hoursNote ? `(${d.hoursNote})` : ''}`,
+      `事前の予約: ${d.reservationRequired ? '必要' : '不要'}`,
       `お休み: ${closedLabel(d)}`,
       `料金(1人あたり): ${PRICE_LABELS[d.priceBand]}`,
       `場所: ${d.locationName}`,

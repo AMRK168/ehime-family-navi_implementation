@@ -6,11 +6,13 @@ import '../../../models/event_submission.dart';
 import '../../../models/price_band.dart';
 import '../hours_draft.dart';
 import '../picked_image.dart';
+import '../recurrence_draft.dart';
 import '../submission_providers.dart';
 import '../submit_validators.dart';
 import 'image_picker_field.dart';
 import 'phone_publish_radio.dart';
 import 'price_band_field.dart';
+import 'reservation_required_radio.dart';
 import 'resubmit_banner.dart';
 import 'schedule_section.dart';
 
@@ -34,9 +36,11 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
   final _phone = TextEditingController();
   DateTime? _start;
   DateTime? _end;
+  RecurrenceDraft _recurrence = const RecurrenceDraft();
   HoursDraft _hours = const HoursDraft();
   List<DateTime> _closed = const [];
   String? _price;
+  bool? _reservationRequired;
   bool? _phonePublishAllowed;
   PickedImage? _image;
 
@@ -57,13 +61,18 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
     super.dispose();
   }
 
-  /// 前回の内容をコピーする。開催日・お休みの日は新しく入れてもらう。
+  /// 前回の内容をコピーする。開催日・お休みの日は新しく入れてもらう
+  /// (開催日の決め方はコピーし、「日付を選ぶ」の日付だけ空にする)。
   void _copyFrom(Event e) {
     _title.text = e.title;
     _location.text = e.locationName ?? '';
     _description.text = e.description ?? '';
     _hoursNote.text = e.hoursNote ?? '';
     _price = PriceBand.submittable.contains(e.priceBand) ? e.priceBand : null;
+    _reservationRequired = e.reservationRequired;
+    _recurrence = RecurrenceDraft.fromRecurrence(
+      e.recurrence,
+    ).copyWith(dates: const []);
     _hours = HoursDraft.fromHours(e.hours);
     _start = null;
     _end = null;
@@ -74,10 +83,12 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
     final start = _start;
     final publish = _phonePublishAllowed;
     final price = _price;
+    final reservation = _reservationRequired;
     if (!(_formKey.currentState?.validate() ?? false) ||
         start == null ||
         publish == null ||
-        price == null) {
+        price == null ||
+        reservation == null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('入力内容を確認してください')));
@@ -91,6 +102,8 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
       locationName: _location.text.trim(),
       description: _description.text.trim(),
       priceBand: price,
+      reservationRequired: reservation,
+      recurrence: _recurrence.toRecurrence(),
       hours: _hours.toHours(),
       closedDates: _closed,
       hoursNote: _hoursNote.text.trim(),
@@ -145,6 +158,7 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
           ScheduleSection(
             start: _start,
             end: _end,
+            recurrence: _recurrence,
             hours: _hours,
             closedDates: _closed,
             enabled: !submitting,
@@ -152,6 +166,7 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
             lastDate: lastDate,
             onStartChanged: (v) => setState(() => _start = v),
             onEndChanged: (v) => setState(() => _end = v),
+            onRecurrenceChanged: (v) => setState(() => _recurrence = v),
             onHoursChanged: (v) => setState(() => _hours = v),
             onClosedDatesChanged: (v) => setState(() => _closed = v),
           ),
@@ -172,6 +187,11 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
             isRequired: true,
             label: '参加費(1人あたり・大人も子どもも同じ目安)',
             onChanged: (v) => setState(() => _price = v),
+          ),
+          const SizedBox(height: 8),
+          ReservationRequiredRadio(
+            value: _reservationRequired,
+            onChanged: (v) => setState(() => _reservationRequired = v),
           ),
           const SizedBox(height: 16),
           TextFormField(

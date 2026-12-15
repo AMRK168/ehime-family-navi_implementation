@@ -1,5 +1,6 @@
 import 'package:ehime_navi_app/core/util/open_days.dart';
 import 'package:ehime_navi_app/models/event.dart';
+import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -104,5 +105,63 @@ void main() {
     expect(isClosedToday(e, DateTime(2026, 12, 7, 9)), isTrue);
     expect(isClosedToday(e, DateTime(2026, 12, 8, 9)), isFalse);
     expect(isClosedToday(e, DateTime(2026, 12, 14, 9)), isFalse, reason: '期間の外');
+  });
+
+  group('開催日の一覧(openDates)がある掲載', () {
+    // 隔週土曜 12/5〜1/2(12/19 はお休み)。
+    final e = Event(
+      eventId: 'e1',
+      title: 't',
+      source: EventSource.userSubmitted,
+      startDate: DateTime(2026, 12, 1),
+      endDate: DateTime(2027, 1, 10),
+      recurrence: const EventRecurrence.biweekly(['sat']),
+      openDates: [DateTime(2026, 12, 5), DateTime(2026, 12, 19), DateTime(2027, 1, 2)],
+      closedDates: [DateTime(2026, 12, 19)],
+    );
+
+    test('isOpenOn: 一覧にあり、お休みでない日だけ', () {
+      expect(isOpenOn(e, DateTime(2026, 12, 5, 15)), isTrue);
+      expect(isOpenOn(e, DateTime(2026, 12, 12)), isFalse, reason: '一覧に無い');
+      expect(isOpenOn(e, DateTime(2026, 12, 19)), isFalse, reason: 'お休み');
+      expect(isOpenOn(e, DateTime(2027, 1, 2)), isTrue);
+    });
+
+    test('nextOpenDay / lastOpenDay: お休みを飛ばし、until・終了日の中だけ', () {
+      expect(nextOpenDay(e, DateTime(2026, 11, 1)), DateTime(2026, 12, 5));
+      expect(nextOpenDay(e, DateTime(2026, 12, 6)), DateTime(2027, 1, 2));
+      expect(nextOpenDay(e, DateTime(2026, 12, 6), until: DateTime(2026, 12, 31)), isNull);
+      expect(nextOpenDay(e, DateTime(2027, 1, 3)), isNull);
+      expect(lastOpenDay(e, DateTime(2026, 12, 1)), DateTime(2027, 1, 2));
+      expect(lastOpenDay(e, DateTime(2026, 12, 1), until: DateTime(2026, 12, 31)), DateTime(2026, 12, 5));
+    });
+
+    test('一覧が空なら開催日なし', () {
+      final none = Event(
+        eventId: 'e2',
+        title: 't',
+        source: EventSource.userSubmitted,
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 10),
+        openDates: const [],
+      );
+      expect(isOpenOn(none, DateTime(2026, 12, 2)), isFalse);
+      expect(nextOpenDay(none, DateTime(2026, 12, 1)), isNull);
+    });
+
+    test('isClosedToday: 決まりがある掲載は開催日でない日も「本日休み」にしない', () {
+      expect(hasRecurrenceRule(e), isTrue);
+      expect(isClosedToday(e, DateTime(2026, 12, 12, 9)), isFalse);
+      final daily = Event(
+        eventId: 'e3',
+        title: 't',
+        source: EventSource.userSubmitted,
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 3),
+        recurrence: const EventRecurrence.daily(),
+        openDates: [DateTime(2026, 12, 1), DateTime(2026, 12, 3)],
+      );
+      expect(isClosedToday(daily, DateTime(2026, 12, 2, 9)), isTrue, reason: '期間中毎日は今までどおり');
+    });
   });
 }

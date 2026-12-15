@@ -1,6 +1,8 @@
 import { BUSINESS_LINK_TTL_HOURS } from '../constants.js';
 import type { Ctx } from '../context.js';
-import { assertDateOrder } from '../eventFields.js';
+import { assertDateOrder, keepRecurrence } from '../eventFields.js';
+import { DAILY, requireOpenDates } from '../recurrence.js';
+import { UNKNOWN_HOURS } from '../schedule.js';
 import { badRequest, conflict, notFound, ok, type ApiResponse } from '../http.js';
 import { generateLinkCode } from '../ids.js';
 import type { EventRecord, ListingRequest } from '../types.js';
@@ -91,6 +93,7 @@ function applyChanges(e: EventRecord, r: ListingRequest, now: string): EventReco
   if (ch.description !== undefined) next.description = ch.description;
   if (ch.priceBand !== undefined) next.priceBand = ch.priceBand;
   if (ch.hoursNote !== undefined) next.hoursNote = ch.hoursNote;
+  if (ch.reservationRequired !== undefined) next.reservationRequired = ch.reservationRequired;
   if (ch.startDate !== undefined || ch.endDate !== undefined) {
     const start = ch.startDate ?? (e.startDate as string);
     const end = ch.endDate ?? e.endDate ?? start;
@@ -100,6 +103,8 @@ function applyChanges(e: EventRecord, r: ListingRequest, now: string): EventReco
     next.endDate = end;
     next.displayDeadline = end;
     next.closedDates = (e.closedDates ?? []).filter((d) => d >= start && d <= end);
+    next.recurrence = keepRecurrence(e.recurrence ?? DAILY, start, end);
+    next.openDates = requireOpenDates({ startDate: start, endDate: end, recurrence: next.recurrence, hours: e.hours ?? UNKNOWN_HOURS, closedDates: next.closedDates });
   }
   return next;
 }
