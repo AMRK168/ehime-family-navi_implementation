@@ -97,6 +97,9 @@ export class WebHosting extends Construct {
         destinationBucket: this.bucket,
         distribution: this.distribution,
         distributionPaths: ['/*'],
+        // Cache-Control が無いと、ブラウザが古い main.dart.js を推測で使い続け、デプロイしても画面が変わらなかった(2026-12-15)。
+        // 毎回サーバーに確かめさせる(変わっていなければ ETag で 304 になり、ダウンロードは発生しない)。
+        cacheControl: [s3deploy.CacheControl.noCache()],
       });
     }
 
