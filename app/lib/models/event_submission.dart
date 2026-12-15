@@ -144,7 +144,7 @@ class PresignedUpload {
 }
 
 /// `PUT /my-listings/{eventId}/schedule` のリクエスト。null の項目は送らない(変更なし)。
-/// 開催期間は縮めることだけできる(延ばす・移すのは「運営への連絡」)。
+/// 開催期間は縮めることだけできる(延ばす・移すのは「変更の申請」)。
 class SchedulePatch {
   const SchedulePatch({
     this.startDate,

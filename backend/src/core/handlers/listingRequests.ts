@@ -1,15 +1,15 @@
 import { requireBusiness, requireOwnedEvent } from '../businessAuth.js';
 import type { AuthedCtx } from '../context.js';
 import { parseChanges } from '../eventFields.js';
-import { ok, type ApiResponse } from '../http.js';
+import { notFound, ok, type ApiResponse } from '../http.js';
 import { newId } from '../ids.js';
 import { notifyOperator } from '../operatorMail.js';
 import { PRICE_LABELS } from '../price.js';
 import { postMessage, submissionOfEvent } from '../threads.js';
-import type { ListingChanges, ListingRequest } from '../types.js';
+import type { Business, EventRecord, ListingChanges, ListingRequest } from '../types.js';
 import { asObject, optString, reqOneOf, reqString } from '../validation.js';
 
-// 運営への連絡(business_listing_spec_v2.md 6章)。変更の申請と相談。返事は運営から電話で行う。
+// 運営への連絡(business_listing_spec_v2.md 6章)。変更の申請は管理画面の「変更の申請」に、相談は運営とのやりとりに入る。
 
 const MESSAGE_MAX = 1000;
 const CHANGE_LABELS: Record<keyof ListingChanges, string> = {
@@ -39,13 +39,14 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
   const event = await requireOwnedEvent(c, business, c.params.eventId as string);
   const body = asObject(c.body);
   const type = reqOneOf(body.type, ['change', 'consult'] as const, 'type');
+  if (type === 'consult') return consult(c, event, business, reqString(body, 'message', MESSAGE_MAX));
   const request: ListingRequest = {
     requestId: newId('req'),
     businessId: business.businessId,
     eventId: event.eventId,
     type,
-    ...(type === 'change' ? { changes: parseChanges(body.changes) } : {}),
-    message: type === 'consult' ? reqString(body, 'message', MESSAGE_MAX) : optString(body, 'message', MESSAGE_MAX) ?? null,
+    changes: parseChanges(body.changes),
+    message: optString(body, 'message', MESSAGE_MAX) ?? null,
     status: 'open',
     createdByUserId: c.userId,
     createdAt: new Date().toISOString(),
@@ -73,6 +74,30 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
     '管理画面の「変更の申請」または「やりとり」で、反映・見送り・返信をしてください。',
   ].join('\n'));
   return ok({ ...view(request), threadId: thread?.submissionId ?? null }, 201);
+}
+
+/**
+ * 相談は「変更の申請」にせず、運営とのやりとりのメッセージにする(2026-12-15。管理画面の「変更の申請」に
+ * 相談が並ぶと、反映するものと話すだけのものが混ざるため)。応答の形は旧いアプリと同じにする。
+ */
+async function consult(c: AuthedCtx, event: EventRecord, business: Business, message: string): Promise<ApiResponse> {
+  const thread = await submissionOfEvent(c.deps.tables, event);
+  if (!thread) throw notFound('やりとりが見つかりませんでした');
+  const at = new Date().toISOString();
+  await postMessage(c.deps.tables, thread, { from: 'applicant', kind: 'text', body: message, createdByUserId: c.userId }, at);
+  await notifyOperator(c, 'threads', `メッセージ: ${event.title}`, [
+    '事業者からメッセージが届きました。管理画面の「やりとり」で返信してください。',
+    '',
+    `スレッド(申請ID): ${thread.submissionId}`,
+    `イベント: ${event.title}`,
+    `事業者: ${business.name} (${business.businessId})`,
+    '',
+    message.length > 200 ? `${message.slice(0, 200)}…` : message,
+  ].join('\n'));
+  return ok({
+    requestId: `msg_${at}`, eventId: event.eventId, type: 'consult', changes: null, message, status: 'answered',
+    createdAt: at, resolvedAt: null, operatorNote: null, threadId: thread.submissionId,
+  }, 201);
 }
 
 /** 自分の事業者が送った連絡(新しい順)。eventId で絞り込める。 */

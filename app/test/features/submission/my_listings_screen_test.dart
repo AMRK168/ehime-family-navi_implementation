@@ -60,7 +60,7 @@ void main() {
     expect(find.text('日程・お休みを変更'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '取り下げ'), findsNWidgets(2));
     expect(find.text('再申請'), findsNWidgets(3));
-    expect(find.text('運営への連絡'), findsNWidgets(4));
+    expect(find.text(ListingTile.contactLabel), findsNWidgets(4));
   });
 
   testWidgets('403 なら権限を取り直してタブを隠し「事業者の権限がありません」', (tester) async {
@@ -179,7 +179,7 @@ void main() {
       ..listings = [listingEvent('e1', '朝市まつり')];
     await openMyListings(tester, repo);
 
-    await tester.tap(find.text('運営への連絡'));
+    await tester.tap(find.text(ListingTile.contactLabel));
     await tester.pumpAndSettle();
     expect(find.text('変えない'), findsOneWidget);
     await tester.tap(find.text('必要'));
@@ -192,7 +192,7 @@ void main() {
     });
   });
 
-  testWidgets('運営への連絡: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (tester) async {
+  testWidgets('変更の申請: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [listingEvent('e1', '朝市まつり')]
       ..requestThreadId = 'sub_e1';
@@ -209,9 +209,13 @@ void main() {
     ];
     await openMyListings(tester, repo, threads: threads);
 
-    await tester.tap(find.text('運営への連絡'));
+    await tester.tap(find.text(ListingTile.contactLabel));
     await tester.pumpAndSettle();
     expect(find.text('送った連絡'), findsNothing, reason: '履歴はスレッドに移した');
+    expect(find.text(ListingRequestSheet.title), findsNWidgets(2), reason: '見出し + 一覧のボタン');
+    expect(find.text(ListingRequestSheet.consultNote), findsOneWidget);
+    expect(find.text('相談'), findsNothing, reason: '相談はスレッドから送る');
+    expect(find.widgetWithText(TextFormField, '相談の内容'), findsNothing);
 
     await tester.tap(find.text('送る'));
     await tester.pumpAndSettle();
@@ -239,19 +243,23 @@ void main() {
     expect(find.text(MessageBubble.requestLabel), findsOneWidget);
   });
 
-  testWidgets('運営への連絡: 応答に threadId が無ければ案内だけ出す', (tester) async {
+  testWidgets('変更の申請: 応答に threadId が無ければ案内だけ出す', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [listingEvent('e1', '朝市まつり')];
     await openMyListings(tester, repo);
 
-    await tester.tap(find.text('運営への連絡'));
+    await tester.tap(find.text(ListingTile.contactLabel));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('相談'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, '相談の内容'), '駐車場について');
+    await tester.enterText(find.widgetWithText(TextFormField, 'イベント名'), '朝市まつり2027');
+    await tester.enterText(find.widgetWithText(TextFormField, 'ひとこと(任意)'), '来年の分です');
     await tester.tap(find.text('送る'));
     await tester.pumpAndSettle();
 
+    expect(repo.createdRequests.single.draft.toJson(), {
+      'type': 'change',
+      'changes': {'title': '朝市まつり2027'},
+      'message': '来年の分です',
+    });
     expect(find.text(ListingRequestSheet.sentMessage), findsOneWidget);
     expect(find.byType(ThreadScreen), findsNothing);
   });
@@ -301,29 +309,35 @@ void main() {
     expect(find.byType(ThreadScreen), findsNothing);
   });
 
-  testWidgets('運営への連絡: 相談は本文が必須', (tester) async {
+  testWidgets('変更の申請:「運営とのやりとりを開く」でシートを閉じ、そのイベントのスレッドを開く', (tester) async {
+    final repo = FakeBusinessRepository(isBusiness: true)
+      ..listings = [listingEvent('e1', '朝市まつり')];
+    final threads = FakeThreadRepository(threads: [_thread('sub_e1', 'e1')]);
+    await openMyListings(tester, repo, threads: threads);
+
+    await tester.tap(find.text(ListingTile.contactLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ListingRequestSheet.openThreadLabel));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ListingRequestSheet), findsNothing, reason: 'シートは閉じる');
+    expect(tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId, 'sub_e1');
+    expect(repo.createdRequests, isEmpty);
+  });
+
+  testWidgets('変更の申請:「運営とのやりとりを開く」でスレッドが見つからなければ案内を出す', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [listingEvent('e1', '朝市まつり')];
     await openMyListings(tester, repo);
 
-    await tester.tap(find.text('運営への連絡'));
+    await tester.tap(find.text(ListingTile.contactLabel));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('相談'));
+    await tester.tap(find.text(ListingRequestSheet.openThreadLabel));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('送る'));
-    await tester.pumpAndSettle();
-    expect(find.text('相談の内容を入力してください'), findsOneWidget);
 
-    await tester.enterText(
-      find.widgetWithText(TextFormField, '相談の内容'),
-      '期間を延ばしたいです',
-    );
-    await tester.tap(find.text('送る'));
-    await tester.pumpAndSettle();
-    expect(repo.createdRequests.single.draft.toJson(), {
-      'type': 'consult',
-      'message': '期間を延ばしたいです',
-    });
+    expect(find.byType(ListingRequestSheet), findsNothing);
+    expect(find.text(kThreadNotFoundMessage), findsOneWidget);
+    expect(find.byType(ThreadScreen), findsNothing);
   });
 
   testWidgets('取り下げ: 確認のあと withdraw を呼ぶ', (tester) async {

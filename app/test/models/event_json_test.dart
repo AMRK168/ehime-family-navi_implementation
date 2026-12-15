@@ -149,5 +149,14 @@ void main() {
       ListingRequest.fromJson({'requestId': 'r', 'eventId': 'e', 'threadId': null}).threadId,
       isNull,
     );
+    // 以前の相談(古いデータ)も読める。
+    final old = ListingRequest.fromJson({
+      'requestId': 'r0',
+      'eventId': 'e',
+      'type': 'consult',
+      'message': '駐車場はありますか',
+    });
+    expect(old.type, ListingRequestType.consult);
+    expect(old.message, '駐車場はありますか');
   });
 }

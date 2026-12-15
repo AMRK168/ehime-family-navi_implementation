@@ -20,6 +20,10 @@ export async function sweepBusinesses(tables: Tables, now: Date): Promise<{ chec
     }
     if (now.getTime() - Date.parse(last) > limitMs) {
       await tables.businesses.put({ ...b, status: 'revoked', memberUserIds: [], contactPhone: null, lastActiveAt: last, revokedAt: now.toISOString() });
+      // 掲載も非公開にする(掲載期間が残っていても、管理する人がいないため)。データは残す。
+      for (const e of await tables.events.scan()) {
+        if (e.ownerBusinessId === b.businessId && !e.businessSuspended) await tables.events.put({ ...e, businessSuspended: true });
+      }
       revoked++;
     } else if (last !== b.lastActiveAt) {
       await tables.businesses.put({ ...b, lastActiveAt: last });

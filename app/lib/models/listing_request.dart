@@ -1,8 +1,11 @@
 import '../core/util/date_codec.dart';
 
-/// 運営への連絡の種類。
+/// 掲載への申請の種類。
+/// アプリから送るのは [change] だけ。相談や質問は『運営とのやりとり』(スレッド)から送る。
 abstract final class ListingRequestType {
   static const String change = 'change';
+
+  /// 以前の相談。古いデータを読むときだけ使う。
   static const String consult = 'consult';
 }
 
@@ -44,32 +47,27 @@ class ListingChanges {
   };
 }
 
-/// `POST /my-listings/{eventId}/requests` のリクエスト。
+/// `POST /my-listings/{eventId}/requests` のリクエスト(変更の申請)。
 class ListingRequestDraft {
-  /// 変更の申請。[changes] は1項目以上。
-  const ListingRequestDraft.change(ListingChanges this.changes, {this.message})
+  /// 変更の申請。[changes] は1項目以上。[message] はひとこと(任意)。
+  const ListingRequestDraft.change(this.changes, {this.message})
     : type = ListingRequestType.change;
 
-  /// 相談(自由文・必須・1000字以内)。
-  const ListingRequestDraft.consult(String this.message)
-    : type = ListingRequestType.consult,
-      changes = null;
-
   final String type;
-  final ListingChanges? changes;
+  final ListingChanges changes;
   final String? message;
 
   Map<String, dynamic> toJson() {
     final text = message?.trim();
     return {
       'type': type,
-      if (changes != null) 'changes': changes!.toJson(),
+      'changes': changes.toJson(),
       if (text != null && text.isNotEmpty) 'message': text,
     };
   }
 }
 
-/// 送った連絡(`POST /my-listings/{eventId}/requests` の応答)。
+/// 送った申請(`POST /my-listings/{eventId}/requests` の応答)。
 class ListingRequest {
   const ListingRequest({
     required this.requestId,
@@ -87,7 +85,7 @@ class ListingRequest {
   final String requestId;
   final String eventId;
 
-  /// [ListingRequestType]。
+  /// [ListingRequestType]。古いデータでは `consult` もある。
   final String type;
 
   /// `open`(確認中)/ `applied`(反映済み)/ `rejected`(見送り)/ `answered`(回答済み)。

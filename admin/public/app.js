@@ -2,12 +2,14 @@
 import { api, clearFlash, flash, h, setFlashArea } from './lib.js';
 import * as businesses from './screens/businesses.js';
 import * as collection from './screens/collection.js';
+import * as dashboard from './screens/dashboard.js';
+import * as guests from './screens/guests.js';
 import * as requests from './screens/requests.js';
 import * as submissions from './screens/submissions.js';
 import * as threads from './screens/threads.js';
 
-const SCREENS = { submissions, threads, requests, businesses, collection };
-const DEFAULT_SCREEN = 'submissions';
+const SCREENS = { dashboard, guests, submissions, threads, requests, businesses, collection };
+const DEFAULT_SCREEN = 'dashboard';
 
 const view = document.getElementById('view');
 setFlashArea(document.getElementById('flash'));
@@ -46,7 +48,8 @@ function refreshBadges() {
       ]);
       setBadge('submissions', (subs ?? []).length);
       setBadge('threads', (ths ?? []).filter((t) => t.unread).length);
-      setBadge('requests', (reqs ?? []).length);
+      // 旧い相談は数えない(「変更の申請」の画面の「旧い相談」で閉じる)。
+      setBadge('requests', (reqs ?? []).filter((r) => r.type === 'change').length);
     } catch {
       // 数の取得に失敗しても、各画面のエラー表示に任せる
     }

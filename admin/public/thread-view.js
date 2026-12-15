@@ -1,5 +1,5 @@
 // スレッド(申請1件ごとの1対1のやりとり)の表示と返信。申請の詳細と「やりとり」の両方で使う。
-// 運営は右・申請者は左・自動の知らせは中央。変更の申請・相談のメッセージには「反映」「見送り」を出す。
+// 運営は右・申請者は左・自動の知らせは中央。確認中の変更の申請のメッセージには「反映」「見送り」を出す。
 import { api, enc, flash, h, jst, run } from './lib.js';
 
 const MESSAGE_MAX = 1000;
@@ -15,6 +15,7 @@ export async function renderThread(container, threadId, options = {}) {
     api('GET', `/threads/${enc(threadId)}/messages`),
     api('GET', '/requests?status=open'),
   ]);
+  // ボタンを出すのは変更の申請だけ。旧い相談は「変更の申請」の画面の「旧い相談」で閉じる。
   const open = new Map((openRequests ?? []).map((r) => [r.requestId, r]));
   const reload = async () => {
     await renderThread(container, threadId, options);
@@ -31,15 +32,18 @@ export async function renderThread(container, threadId, options = {}) {
 
 function messageBubble(m, open, reload) {
   const from = FROM_LABELS[m.from] ? m.from : 'system';
-  const request = m.kind === 'request' && m.requestId ? open.get(m.requestId) : undefined;
+  const pending = m.kind === 'request' && m.requestId ? open.get(m.requestId) : undefined;
+  const request = pending?.type === 'change' ? pending : undefined;
+  const oldConsult = pending && pending.type !== 'change';
   return h('div', { class: `msg msg-${from}` },
     h('div', { class: 'msg-meta' },
       h('span', { class: 'msg-from' }, FROM_LABELS[from]),
-      m.kind === 'request' ? h('span', { class: 'msg-kind' }, '変更の申請・相談') : null,
+      m.kind === 'request' ? h('span', { class: 'msg-kind' }, oldConsult ? '旧い相談' : '変更の申請') : null,
       h('time', {}, jst(m.createdAt))),
     h('div', { class: 'msg-body' }, m.body),
     request ? requestActions(request, reload) : null,
-    m.kind === 'request' && m.requestId && !request ? h('div', { class: 'msg-done' }, '処理済み') : null);
+    oldConsult ? h('div', { class: 'msg-done' }, '返事はこのやりとりで送ってください。閉じるのは「変更の申請」の「旧い相談」から') : null,
+    m.kind === 'request' && m.requestId && !pending ? h('div', { class: 'msg-done' }, '処理済み') : null);
 }
 
 /** 確認中の変更の申請・相談への「反映(回答済み)」「見送り」。ひとことは任意。 */

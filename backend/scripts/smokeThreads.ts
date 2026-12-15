@@ -95,6 +95,35 @@ export async function runThreadChecks(x: ThreadSmokeCtx): Promise<void> {
   check('1日30件まで(31件目は 429)', statuses.every((s) => s === 201) && over.status === 429 && errCode(over) === 'RATE_LIMITED', { statuses: [...new Set(statuses)], over: over.status });
   check('上限でも運営の返信はできる', (await call('POST', `/admin/threads/${sid}/messages`, { headers: adm, body: { body: '確認します' } })).status === 201);
 
+  section('事業者の停止と再開');
+  const visibleA = async () => ((await call('GET', `/events?keyword=${encodeURIComponent(run)}&limit=50`, { token: u2.token })).json.data as Json[]).length;
+  const beforeStop = await visibleA();
+  const stop = await call('POST', `/admin/businesses/${businessA}/suspend`, { headers: adm });
+  check('停止すると掲載がすべて非公開になる', stop.status === 200 && stop.json.data.listingsHidden > 0 && beforeStop > 0 &&
+    !((await call('GET', `/events?keyword=${encodeURIComponent(run)}&limit=50`, { token: u2.token })).json.data as Json[]).some((e) => e.title.includes('改名')), stop.json);
+  check('停止中は掲載管理が使えない(403)・事業者ではない', (await call('GET', '/my-listings', { token: u1.token })).status === 403 &&
+    (await call('GET', '/me/business', { token: u1.token })).json.data.isBusiness === false);
+  const afterStop = await msgs(u1.token);
+  check('停止中も申請者はやりとりを見られ、停止の知らせが届く', afterStop.some((m) => m.body.startsWith('運営が事業者の登録を停止しました')) &&
+    (await call('POST', `/threads/${threadA1}/messages`, { token: u1.token, body: { body: '停止の理由を教えてください' } })).status === 201);
+  check('停止中にもう一度停止しても知らせは増えない', (await call('POST', `/admin/businesses/${businessA}/suspend`, { headers: adm })).status === 200 &&
+    (await msgs(u1.token)).filter((m) => m.body.startsWith('運営が事業者の登録を停止しました')).length === 1);
+  const re = await call('POST', `/admin/businesses/${businessA}/reactivate`, { headers: adm });
+  check('再開すると掲載と掲載管理が戻る', re.status === 200 && re.json.data.status === 'active' && (await call('GET', '/my-listings', { token: u1.token })).status === 200 &&
+    (await visibleA()) === beforeStop, re.json);
+  check('停止していない事業者の再開は 409', (await call('POST', `/admin/businesses/${businessA}/reactivate`, { headers: adm })).status === 409);
+
+  section('ダッシュボード・利用者の一覧(運営)');
+  const dash = await call('GET', '/admin/dashboard?days=14', { headers: adm });
+  const dd = dash.json.data;
+  check('GET /admin/dashboard: 利用者・属性・予約・来訪・経路別・日別を返す', dash.status === 200 && dd.users.total > 0 && dd.daily.length === 14 &&
+    typeof dd.attributes.usersWithAttributes === 'number' && typeof dd.reservations.active === 'number' && typeof dd.visits.total === 'number' && Array.isArray(dd.funnel), dd && Object.keys(dd));
+  check('ダッシュボードは事業者のメンバーを数えない', dd.excludedBusinessMembers >= 1);
+  check('days の不正値は 400 / キー無しは 403', (await call('GET', '/admin/dashboard?days=3', { headers: adm })).status === 400 && (await call('GET', '/admin/dashboard')).status === 403);
+  const gl = await call('GET', '/admin/guests?limit=5', { headers: adm });
+  check('GET /admin/guests: 新しい順・属性の要約・予約と来訪の件数', gl.status === 200 && gl.json.data.items.length <= 5 && gl.json.data.total >= gl.json.data.items.length &&
+    gl.json.data.items.every((g: Json) => 'reservations' in g && 'visits' in g && 'attributes' in g), gl.json.data?.items?.[0]);
+
   section('収集の記録(運営)');
   const runs = await call('GET', '/admin/collection-runs?limit=5', { headers: adm });
   check('GET /admin/collection-runs 200 / limit 不正は 400', runs.status === 200 && Array.isArray(runs.json.data) &&

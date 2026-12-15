@@ -16,7 +16,7 @@ class MyListingsScreen extends ConsumerWidget {
 
   /// 画面の上に出す案内。
   static const String headerNote =
-      '料金・タイトル・場所・説明の変更は、運営への連絡から申請してください。運営からの返事は『運営とのやりとり』に届きます';
+      '料金・タイトル・場所・説明などの変更は『変更の申請』から。相談や質問、運営からの返事は『運営とのやりとり』です';
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(myListingsProvider);
@@ -70,7 +70,8 @@ class MyListingsScreen extends ConsumerWidget {
                           event: e,
                           onEditSchedule: () =>
                               ScheduleEditSheet.show(context, e),
-                          onContact: () => ListingRequestSheet.show(context, e),
+                          onContact: () =>
+                              ListingRequestSheet.show(context, ref, e),
                           onWithdraw: () => confirmWithdraw(context, ref, e),
                           onResubmit: () => startResubmit(ref, e),
                           onThread: () => openEventThread(context, ref, e),

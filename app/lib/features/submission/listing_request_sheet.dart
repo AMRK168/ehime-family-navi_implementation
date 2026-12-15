@@ -6,28 +6,53 @@ import '../../core/api/api_error.dart';
 import '../../models/event.dart';
 import '../../models/listing_request.dart';
 import '../../repositories/repository_providers.dart';
+import 'listing_actions.dart';
 import 'listings_providers.dart';
 import 'widgets/change_request_fields.dart';
 
-/// 運営への連絡シート(「変更の申請」か「相談」)。
+/// 変更の申請シート(料金・タイトル・場所・説明など)。
 /// 送ったらシートを閉じ、このイベントの運営とのやりとり(スレッド画面)に進む。
-/// 送った連絡と運営からの返事は、スレッドに並ぶ。
+/// 送った申請と運営からの返事は、スレッドに並ぶ。相談や質問はスレッドから送る。
 class ListingRequestSheet extends ConsumerStatefulWidget {
-  const ListingRequestSheet({super.key, required this.event});
+  const ListingRequestSheet({
+    super.key,
+    required this.event,
+    required this.onOpenThread,
+  });
 
   final Event event;
+
+  /// 「運営とのやりとりを開く」(シートを閉じたあとに呼ぶ)。
+  final VoidCallback onOpenThread;
+
+  /// シートの見出し。
+  static const String title = '変更の申請';
+
+  /// 相談や質問の送り先の案内。
+  static const String consultNote = '相談や質問は『運営とのやりとり』から送ってください';
+
+  /// このイベントのスレッドを開くボタン。
+  static const String openThreadLabel = '運営とのやりとりを開く';
 
   /// 送ったときの案内。
   static const String sentMessage = '運営に送りました。運営からの返事は『運営とのやりとり』に届きます';
 
   /// シートを開く。送ったら(応答に `threadId` があれば)スレッド画面を開く。
-  static Future<void> show(BuildContext context, Event event) async {
+  /// 「運営とのやりとりを開く」なら、閉じて [openEventThread] と同じ探し方でスレッドを開く。
+  static Future<void> show(
+    BuildContext context,
+    WidgetRef ref,
+    Event event,
+  ) async {
     final sent = await showModalBottomSheet<ListingRequest>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => ListingRequestSheet(event: event),
+      builder: (_) => ListingRequestSheet(
+        event: event,
+        onOpenThread: () => openEventThread(context, ref, event),
+      ),
     );
     if (sent == null || !context.mounted) return;
     ScaffoldMessenger.of(
@@ -47,7 +72,6 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
   final _formKey = GlobalKey<FormState>();
   final _changes = ChangeRequestDraft();
   final _message = TextEditingController();
-  String _type = ListingRequestType.change;
   bool _sending = false;
   String? _error;
 
@@ -58,22 +82,19 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
     super.dispose();
   }
 
-  /// 入力から送る内容を作る。足りなければ理由を [_error] に入れて null。
+  /// 入力から送る内容を作る。変更する項目が無ければ理由を [_error] に入れて null。
   ListingRequestDraft? _draft() {
-    final message = _message.text.trim();
-    if (_type == ListingRequestType.consult) {
-      if (message.isEmpty) {
-        setState(() => _error = '相談の内容を入力してください');
-        return null;
-      }
-      return ListingRequestDraft.consult(message);
-    }
     final changes = _changes.toChanges();
     if (changes.isEmpty) {
       setState(() => _error = '変更する項目を1つ以上入力してください');
       return null;
     }
-    return ListingRequestDraft.change(changes, message: message);
+    return ListingRequestDraft.change(changes, message: _message.text.trim());
+  }
+
+  void _openThread() {
+    Navigator.of(context).pop();
+    widget.onOpenThread();
   }
 
   Future<void> _send() async {
@@ -109,7 +130,6 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final consult = _type == ListingRequestType.consult;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -122,7 +142,7 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('運営への連絡', style: theme.textTheme.titleLarge),
+            Text(ListingRequestSheet.title, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
               widget.event.title,
@@ -131,41 +151,31 @@ class _ListingRequestSheetState extends ConsumerState<ListingRequestSheet> {
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: ListingRequestType.change,
-                  label: Text('変更の申請'),
-                ),
-                ButtonSegment(
-                  value: ListingRequestType.consult,
-                  label: Text('相談'),
-                ),
-              ],
-              selected: {_type},
-              onSelectionChanged: _sending
-                  ? null
-                  : (s) => setState(() {
-                      _type = s.first;
-                      _error = null;
-                    }),
+            Text(
+              ListingRequestSheet.consultNote,
+              style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 12),
-            if (!consult)
-              ChangeRequestFields(
-                draft: _changes,
-                enabled: !_sending,
-                onChanged: () => setState(() => _error = null),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _sending ? null : _openThread,
+                icon: const Icon(Icons.forum_outlined, size: 18),
+                label: const Text(ListingRequestSheet.openThreadLabel),
               ),
+            ),
+            const SizedBox(height: 8),
+            ChangeRequestFields(
+              draft: _changes,
+              enabled: !_sending,
+              onChanged: () => setState(() => _error = null),
+            ),
             TextFormField(
               controller: _message,
               enabled: !_sending,
               maxLength: 1000,
               minLines: 3,
               maxLines: 6,
-              decoration: InputDecoration(
-                labelText: consult ? '相談の内容' : 'ひとこと(任意)',
-              ),
+              decoration: const InputDecoration(labelText: 'ひとこと(任意)'),
             ),
             if (_error != null)
               Padding(

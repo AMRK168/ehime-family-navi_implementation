@@ -60,11 +60,54 @@ export async function removeMember(c: Ctx): Promise<ApiResponse> {
   return ok({ businessId: b.businessId, memberUserIds: next.memberUserIds });
 }
 
-/** 事業者を停止する(権限をすべて外す。掲載データは残す)。 */
-export async function revokeBusiness(c: Ctx): Promise<ApiResponse> {
-  const b = await activeBusiness(c);
-  await c.deps.tables.businesses.put({ ...b, status: 'revoked', memberUserIds: [], revokedAt: new Date().toISOString() });
-  return ok({ businessId: b.businessId, status: 'revoked' });
+/** 事業者の掲載を公開・非公開にし、その事業者のやりとりに知らせを書く。 */
+async function setListingsHidden(c: Ctx, businessId: string, hidden: boolean, notice: string | null, at: string): Promise<number> {
+  let n = 0;
+  for (const e of await c.deps.tables.events.scan()) {
+    if (e.ownerBusinessId !== businessId || !!e.businessSuspended === hidden) continue;
+    const next = { ...e, updatedAt: at };
+    if (hidden) next.businessSuspended = true;
+    else delete next.businessSuspended;
+    await c.deps.tables.events.put(next);
+    n++;
+  }
+  if (notice) {
+    for (const s of await c.deps.tables.submissions.scan()) {
+      if (s.businessId === businessId) await postMessage(c.deps.tables, s, { from: 'system', kind: 'status', body: notice }, at);
+    }
+  }
+  return n;
+}
+
+/**
+ * 事業者を停止する。メンバーの権限は止まり(掲載管理が消える)、掲載はすべて非公開になる。
+ * メンバーとデータは残すので、再開(reactivate)で元に戻せる。停止中にもう一度呼ぶと、掲載の非公開だけをやり直す。
+ */
+export async function suspendBusiness(c: Ctx): Promise<ApiResponse> {
+  const b = await c.deps.tables.businesses.get(c.params.id as string);
+  if (!b) throw notFound('事業者が見つかりませんでした');
+  const at = new Date().toISOString();
+  const wasActive = b.status === 'active';
+  if (b.status !== 'suspended') await c.deps.tables.businesses.put({ ...b, status: 'suspended', suspendedAt: at });
+  const hidden = await setListingsHidden(c, b.businessId, true, wasActive ? '運営が事業者の登録を停止しました。掲載を止めています。このやりとりは引き続き使えます' : null, at);
+  return ok({ businessId: b.businessId, status: 'suspended', listingsHidden: hidden });
+}
+
+/**
+ * 停止・失効した事業者を再開する。掲載を公開に戻す(掲載期間・取り下げはそのまま)。
+ * メンバーが残っていなければ(失効・旧い停止)、その事業者の申請をしたゲストを戻す。
+ */
+export async function reactivateBusiness(c: Ctx): Promise<ApiResponse> {
+  const b = await c.deps.tables.businesses.get(c.params.id as string);
+  if (!b) throw notFound('事業者が見つかりませんでした');
+  if (b.status === 'active') throw conflict('この事業者は停止されていません');
+  const at = new Date().toISOString();
+  const submitters = (await c.deps.tables.submissions.scan()).filter((s) => s.businessId === b.businessId).map((s) => s.submittedByUserId);
+  const memberUserIds = b.memberUserIds.length > 0 ? b.memberUserIds : [...new Set(submitters)];
+  const { suspendedAt: _s, revokedAt: _r, ...rest } = b;
+  await c.deps.tables.businesses.put({ ...rest, status: 'active', memberUserIds, lastActiveAt: at });
+  const shown = await setListingsHidden(c, b.businessId, false, '運営が事業者の登録を再開しました。掲載を公開に戻しました', at);
+  return ok({ businessId: b.businessId, status: 'active', memberUserIds, listingsShown: shown });
 }
 
 export async function listRequests(c: Ctx): Promise<ApiResponse> {

@@ -55,7 +55,7 @@ class BusinessRepository {
     return Event.fromJson(res.dataMap);
   });
 
-  /// `POST /my-listings/{eventId}/requests`。運営への連絡(変更の申請・相談)。
+  /// `POST /my-listings/{eventId}/requests`。変更の申請。
   /// 応答の `threadId` はこのイベントの運営とのやりとり(送った連絡もスレッドに並ぶ)。
   Future<ListingRequest> createRequest(
     String eventId,

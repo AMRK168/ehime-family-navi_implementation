@@ -220,7 +220,12 @@ export function priceLabel(band) {
 
 export const SUBMISSION_STATUS = { received: '確認中', published: '掲載中', rejected: '見送り', approved: '承認済み' };
 export const REQUEST_STATUS = { open: '確認中', applied: '反映済み', rejected: '見送り', answered: '回答済み' };
-export const BUSINESS_STATUS = { active: '有効', revoked: '停止' };
+export const BUSINESS_STATUS = { active: '有効', suspended: '停止中', revoked: '失効' };
+
+/** API の割合(パーセント、小数1桁。分母が0なら null)を「12.5%」に。 */
+export function pct(v) {
+  return v === null || v === undefined ? '—' : `${v}%`;
+}
 
 /** 状態の札。tone は CSS の色(received/published/rejected など)。 */
 export function badge(label, tone) {

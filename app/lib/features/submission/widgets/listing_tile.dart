@@ -9,7 +9,7 @@ import '../listing_status.dart';
 
 /// 掲載管理の1件(状態・タイトル・期間・残り日数・操作ボタン)。
 /// 掲載中なら「日程・お休みを変更」「取り下げ」、終わりが近い・終わった掲載なら「再申請」を出す。
-/// 「運営への連絡」「運営とのやりとり」(未読の印つき)はいつも出す。
+/// 「変更の申請」「運営とのやりとり」(未読の印つき)はいつも出す。
 class ListingTile extends StatelessWidget {
   const ListingTile({
     super.key,
@@ -36,6 +36,9 @@ class ListingTile extends StatelessWidget {
   final bool threadUnread;
 
   static const String threadLabel = '運営とのやりとり';
+
+  /// 「変更の申請」(変更の申請シートを開く)。
+  static const String contactLabel = '変更の申請';
 
   /// 「今日」の基準(テスト用)。省略時は現在時刻。
   final DateTime? now;
@@ -116,7 +119,7 @@ class ListingTile extends StatelessWidget {
                 TextButton.icon(
                   onPressed: onContact,
                   icon: const Icon(Icons.support_agent_outlined, size: 18),
-                  label: const Text('運営への連絡'),
+                  label: const Text(contactLabel),
                 ),
                 TextButton.icon(
                   onPressed: onThread,

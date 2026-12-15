@@ -10,10 +10,10 @@ export function isExpired(e: EventRecord, today: string = todayJst()): boolean {
   return e.expiresAt !== undefined && e.expiresAt < today;
 }
 
-/** 一般ユーザーに見せてよい状態か。申請中・承認待ち・取り下げ・掲載期間切れは見せない。 */
+/** 一般ユーザーに見せてよい状態か。申請中・承認待ち・取り下げ・掲載期間切れ・事業者の停止中は見せない。 */
 export function isPublished(e: EventRecord): boolean {
   const status = e.submissionStatus === undefined || e.submissionStatus === 'published';
-  return status && !isExpired(e);
+  return status && !e.businessSuspended && !isExpired(e);
 }
 
 /**

@@ -104,14 +104,18 @@ export async function runBusinessChecks(x: BusinessSmokeCtx): Promise<void> {
   check('変更の申請の不正(項目なし・未知の項目・相談の本文なし)は 400', (await req({ type: 'change', changes: {} })).status === 400 &&
     (await req({ type: 'change', changes: { ownerBusinessId: 'biz_x' } })).status === 400 && (await req({ type: 'consult' })).status === 400 && (await req({ type: 'x' })).status === 400);
   const consult = await req({ type: 'consult', message: '駐車場について相談したいです' });
-  check('相談は 201', consult.status === 201 && consult.json.data.type === 'consult', consult.json);
-  check('GET /admin/requests に載る(キー無しは 403)', (await call('GET', '/admin/requests?status=open', { headers: adm })).json.data.some((r: Json) => r.requestId === change.json.data.requestId) &&
+  const openReqs = (await call('GET', '/admin/requests?status=open', { headers: adm })).json.data as Json[];
+  check('相談は 201 で、変更の申請には入らず運営とのやりとりに入る', consult.status === 201 && consult.json.data.type === 'consult' && !!consult.json.data.threadId &&
+    !openReqs.some((r) => r.type === 'consult') &&
+    ((await call('GET', `/threads/${consult.json.data.threadId}/messages`, { token: u1.token })).json.data as Json[]).some((m) => m.kind === 'text' && m.body === '駐車場について相談したいです'), consult.json);
+  check('GET /admin/requests に変更の申請が載る(キー無しは 403)', openReqs.some((r: Json) => r.requestId === change.json.data.requestId) &&
     (await call('GET', '/admin/requests')).status === 403);
+  const change2 = await req({ type: 'change', changes: { locationName: '別の会場' } });
   const applied = await call('POST', `/admin/requests/${change.json.data.requestId}/approve`, { headers: adm, body: { note: '反映しました' } });
   const afterApply = (await call('GET', `/events/${eventA1}`, { token: u2.token })).json.data;
   check('運営が承認すると反映(applied)', applied.json.data?.status === 'applied' && afterApply.priceBand === 'free' && afterApply.title === `${run} 改名`, { applied: applied.json, afterApply });
   check('処理済みの連絡の再承認は 409', (await call('POST', `/admin/requests/${change.json.data.requestId}/approve`, { headers: adm, body: {} })).status === 409);
-  const rejected = await call('POST', `/admin/requests/${consult.json.data.requestId}/reject`, { headers: adm, body: { note: 'お電話します' } });
+  const rejected = await call('POST', `/admin/requests/${change2.json.data.requestId}/reject`, { headers: adm, body: { note: 'お電話します' } });
   check('見送り(rejected)と運営のひとこと', rejected.json.data?.status === 'rejected' && rejected.json.data.operatorNote === 'お電話します');
   const myReq = (await call('GET', `/my-listings/requests?eventId=${eventA1}`, { token: u1.token })).json.data as Json[];
   check('掲載者は自分の連絡の状態を見られる', myReq.length === 2 && myReq.some((r) => r.status === 'applied') && myReq.some((r) => r.operatorNote === 'お電話します'), myReq);

@@ -23,7 +23,7 @@ class ScheduleEditSheet extends ConsumerStatefulWidget {
   final Event event;
 
   static const String extendNote =
-      '期間を延ばす・日付を移すときは『運営への連絡』から申請してください';
+      '期間を延ばす・日付を移すときは『変更の申請』から申請してください';
 
   static Future<void> show(BuildContext context, Event event) {
     return showModalBottomSheet<void>(
@@ -151,7 +151,7 @@ class _ScheduleEditSheetState extends ConsumerState<ScheduleEditSheet> {
             ),
             const SizedBox(height: 16),
             if (span == null)
-              const Text('開催日が未定のため、日程を変更できません。運営への連絡から申請してください')
+              const Text('開催日が未定のため、日程を変更できません。『変更の申請』から申請してください')
             else
               ScheduleSection(
                 start: _start,

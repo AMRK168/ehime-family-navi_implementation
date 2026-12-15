@@ -53,6 +53,8 @@ export interface EventRecord {
   /** 掲載の最終日(JST の YYYY-MM-DD。承認日 + LISTING_MAX_DAYS)。過ぎたら非公開。 */
   expiresAt?: string;
   withdrawnAt?: string;
+  /** 掲載した事業者が停止・失効している(非公開)。事業者を再開すると外す。 */
+  businessSuspended?: boolean;
   /** phonePublishAllowed=true の掲載のみ存在する。 */
   contactPhone?: string;
   /** 市町の識別子(MUNICIPALITIES)。おすすめの「お住まいの市町」判定に使う。収集時は場所または収集元の名前から、承認時は場所から決める。 */
@@ -169,11 +171,13 @@ export interface Business {
   contactPhone: string | null;
   /** 権限を持つゲスト ID。 */
   memberUserIds: string[];
-  status: 'active' | 'revoked';
+  /** suspended = 運営が停止(メンバーは残す。再開できる)/ revoked = 1年使われず失効(メンバーと連絡先を消す)。 */
+  status: 'active' | 'suspended' | 'revoked';
   createdAt: string;
   /** メンバーの最後の利用日時(ゲストの lastSeenAt の最大)。 */
   lastActiveAt: string;
   revokedAt?: string;
+  suspendedAt?: string;
 }
 
 /** 引き継ぎコード(1回だけ使える。期限つき)。 */

@@ -7,6 +7,7 @@ import * as attributes from './handlers/attributes.js';
 import * as auth from './handlers/auth.js';
 import * as events from './handlers/events.js';
 import * as adminBusinesses from './handlers/adminBusinesses.js';
+import * as adminDashboard from './handlers/adminDashboard.js';
 import * as business from './handlers/business.js';
 import * as listingRequests from './handlers/listingRequests.js';
 import * as adminThreads from './handlers/adminThreads.js';
@@ -77,7 +78,12 @@ const ROUTES: Route[] = [
   { method: 'GET', path: '/admin/businesses', auth: 'admin', handler: adminBusinesses.listBusinesses },
   { method: 'POST', path: '/admin/businesses/:id/link-codes', auth: 'admin', handler: adminBusinesses.issueLinkCode },
   { method: 'DELETE', path: '/admin/businesses/:id/members/:userId', auth: 'admin', handler: adminBusinesses.removeMember },
-  { method: 'POST', path: '/admin/businesses/:id/revoke', auth: 'admin', handler: adminBusinesses.revokeBusiness },
+  // 停止(旧パス /revoke も同じ処理)と再開。
+  { method: 'POST', path: '/admin/businesses/:id/revoke', auth: 'admin', handler: adminBusinesses.suspendBusiness },
+  { method: 'POST', path: '/admin/businesses/:id/suspend', auth: 'admin', handler: adminBusinesses.suspendBusiness },
+  { method: 'POST', path: '/admin/businesses/:id/reactivate', auth: 'admin', handler: adminBusinesses.reactivateBusiness },
+  { method: 'GET', path: '/admin/dashboard', auth: 'admin', handler: adminDashboard.dashboard },
+  { method: 'GET', path: '/admin/guests', auth: 'admin', handler: adminDashboard.guests },
   { method: 'GET', path: '/admin/requests', auth: 'admin', handler: adminBusinesses.listRequests },
   { method: 'POST', path: '/admin/requests/:id/approve', auth: 'admin', handler: adminBusinesses.approveRequest },
   { method: 'POST', path: '/admin/requests/:id/reject', auth: 'admin', handler: adminBusinesses.rejectRequest },
