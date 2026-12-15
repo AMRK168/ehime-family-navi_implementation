@@ -5,6 +5,7 @@ import {
   MUNICIPALITY_NAMES, SEARCH_METHOD_LABELS, SOURCE_LABELS, VIA_LABELS,
 } from '../labels.js';
 import { api, badge, dateLabel, emptyState, filterTabs, h, jst, pct, SUBMISSION_STATUS } from '../lib.js';
+import { getStartDate, setStartDate } from '../settings.js';
 
 const PERIODS = [['7', '7日'], ['14', '14日'], ['30', '30日'], ['90', '90日']];
 const DEFAULT_DAYS = '30';
@@ -17,7 +18,8 @@ const SERIES = [
 
 export async function render(root, route) {
   const days = PERIODS.some(([v]) => v === route.query.get('days')) ? route.query.get('days') : DEFAULT_DAYS;
-  const d = await api('GET', `/dashboard?days=${days}`);
+  const start = getStartDate();
+  const d = await api('GET', `/dashboard?days=${days}${start ? `&start=${start}` : ''}`);
   const csv = h('button', { type: 'button', class: 'btn' }, 'CSV で保存');
   csv.addEventListener('click', () => downloadCsv(d));
   root.replaceChildren(
@@ -25,13 +27,31 @@ export async function render(root, route) {
       h('h1', {}, 'ダッシュボード'),
       h('p', { class: 'lead' },
         `${dateLabel(d.daily?.[0]?.date)}〜${dateLabel(d.daily?.at(-1)?.date)}(${d.days}日間)の集計です。${jst(d.generatedAt)} 時点。`),
-      h('p', { class: 'note' }, `事業者のメンバー(${d.excludedBusinessMembers ?? 0}端末)とその操作は数えていません`)),
-    h('div', { class: 'toolbar' }, filterTabs(PERIODS, days, (v) => `#/dashboard?days=${v}`), csv),
+      h('p', { class: 'note' }, `事業者のメンバー(${d.excludedBusinessMembers ?? 0}端末)とその操作は数えていません。` +
+        (d.start ? `集計の開始日(${d.start})より前に作られた利用者(${d.excludedBeforeStart ?? 0}件)とその記録も数えていません(記録は残っています)。` : '')),
+      h('p', { class: 'note' }, '「利用者」はブラウザの数です。同じ人のスマホとPCは別に数えます。')),
+    h('div', { class: 'toolbar' }, filterTabs(PERIODS, days, (v) => `#/dashboard?days=${v}`), startControl(start), csv),
     h('div', { class: 'kpi-grid' }, usersCard(d.users), reservationsCard(d.reservations, d.visits), listingsCard(d.submissions)),
     dailyCard(d.daily ?? []),
     h('div', { class: 'two-col' }, funnelCard(d.funnel ?? []), topEventsCard(d.topEvents ?? [])),
     attributesCard(d.attributes, d.users?.total ?? 0),
     h('div', { class: 'two-col' }, otherCard(d.other ?? {}), collectionCard(d.collection ?? [])));
+}
+
+/** 集計の開始日(実証実験の開始日)。このPCのブラウザに保存する。 */
+function startControl(start) {
+  const input = h('input', { type: 'date', class: 'input input-short', value: start ?? '', 'aria-label': '集計の開始日' });
+  const apply = h('button', { type: 'button', class: 'btn btn-small' }, start ? '変更' : '設定');
+  const clear = h('button', { type: 'button', class: 'btn btn-small' }, '解除');
+  apply.addEventListener('click', () => {
+    setStartDate(input.value);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  clear.addEventListener('click', () => {
+    setStartDate(null);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  return h('div', { class: 'inline-field' }, h('span', { class: 'field-label' }, '集計の開始日'), input, apply, start ? clear : null);
 }
 
 // ---------- 数のカード ----------

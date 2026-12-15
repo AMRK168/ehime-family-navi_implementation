@@ -121,8 +121,11 @@ export async function runThreadChecks(x: ThreadSmokeCtx): Promise<void> {
   check('ダッシュボードは事業者のメンバーを数えない', dd.excludedBusinessMembers >= 1);
   check('days の不正値は 400 / キー無しは 403', (await call('GET', '/admin/dashboard?days=3', { headers: adm })).status === 400 && (await call('GET', '/admin/dashboard')).status === 403);
   const gl = await call('GET', '/admin/guests?limit=5', { headers: adm });
-  check('GET /admin/guests: 新しい順・属性の要約・予約と来訪の件数', gl.status === 200 && gl.json.data.items.length <= 5 && gl.json.data.total >= gl.json.data.items.length &&
-    gl.json.data.items.every((g: Json) => 'reservations' in g && 'visits' in g && 'attributes' in g), gl.json.data?.items?.[0]);
+  check('GET /admin/guests: 新しい順で「誰がいたか」だけ(属性・予約・来訪は返さない)', gl.status === 200 && gl.json.data.items.length <= 5 && gl.json.data.total >= gl.json.data.items.length &&
+    gl.json.data.items.every((g: Json) => Object.keys(g).sort().join() === 'businessId,createdAt,lastSeenAt,userId'), gl.json.data?.items?.[0]);
+  const future = await call('GET', '/admin/dashboard?days=14&start=2099-01-01', { headers: adm });
+  check('集計の開始日より前の利用者は数えない(記録は残る)', future.status === 200 && future.json.data.users.total === 0 && future.json.data.excludedBeforeStart > 0 &&
+    (await call('GET', '/admin/guests?limit=5', { headers: adm })).json.data.total > 0 && (await call('GET', '/admin/dashboard?start=2026-13-01', { headers: adm })).status === 400);
 
   section('収集の記録(運営)');
   const runs = await call('GET', '/admin/collection-runs?limit=5', { headers: adm });

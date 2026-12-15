@@ -1,5 +1,5 @@
 import type { Ctx } from '../context.js';
-import { addDays, todayJst } from '../dates.js';
+import { addDays, isRealDate, todayJst } from '../dates.js';
 import { badRequest, ok, type ApiResponse } from '../http.js';
 import type { LogItem, UserAttributes } from '../types.js';
 
@@ -42,16 +42,20 @@ function rate(n: number, d: number): number | null {
 export async function dashboard(c: Ctx): Promise<ApiResponse> {
   const days = c.query.days === undefined || c.query.days === '' ? 30 : Number(c.query.days);
   if (!Number.isInteger(days) || days < 7 || days > 120) throw badRequest('days は7〜120の整数で指定してください');
+  // 集計の開始日(実証実験の開始日)。これより前に作られた利用者(開発中の確認など)とその記録は数えない。記録は消さない。
+  const start = c.query.start === undefined || c.query.start === '' ? null : c.query.start;
+  if (start !== null && !isRealDate(start)) throw badRequest('start は YYYY-MM-DD で指定してください');
   const t = c.deps.tables;
   const [guests, attributes, reservations, visits, logs, businesses, submissions, events, runs] = await Promise.all([
     t.guests.scan(), t.attributes.scan(), t.reservations.scan(), t.visits.scan(), t.logs.scan(),
     t.businesses.scan(), t.submissions.scan(), t.events.scan(), t.collectionRuns.scan(),
   ]);
   const businessUsers = new Set(businesses.flatMap((b) => b.memberUserIds));
-  const isUser = (userId: string) => !businessUsers.has(userId);
+  const counted = new Set(guests.filter((g) => !businessUsers.has(g.userId) && (start === null || dayOf(g.createdAt) >= start)).map((g) => g.userId));
+  const isUser = (userId: string) => counted.has(userId);
   const today = todayJst();
   const since = addDays(today, -(days - 1));
-  const userLogs = logs.filter((l: LogItem) => !l.isBusiness && isUser(l.userId));
+  const userLogs = logs.filter((l: LogItem) => !l.isBusiness && isUser(l.userId) && (start === null || dayOf(l.createdAt) >= start));
   const users = guests.filter((g) => isUser(g.userId));
   const attrs = attributes.filter((a) => isUser(a.userId));
   const rsv = reservations.filter((r) => isUser(r.userId));
@@ -118,6 +122,8 @@ export async function dashboard(c: Ctx): Promise<ApiResponse> {
     generatedAt: new Date().toISOString(),
     days,
     excludedBusinessMembers: businessUsers.size,
+    start,
+    excludedBeforeStart: start === null ? 0 : guests.filter((g) => !businessUsers.has(g.userId) && dayOf(g.createdAt) < start).length,
     users: {
       total: users.length,
       new7d: users.filter((g) => dayOf(g.createdAt) >= addDays(today, -6)).length,
@@ -158,7 +164,7 @@ export async function dashboard(c: Ctx): Promise<ApiResponse> {
     submissions: {
       started: logCount('submission_started'),
       completed: logCount('submission_completed'),
-      byStatus: countBy(submissions, (s) => s.status),
+      byStatus: countBy(submissions.filter((s) => start === null || dayOf(s.createdAt) >= start), (s) => s.status),
       businessesActive: businesses.filter((b) => b.status === 'active').length,
       businessesStopped: businesses.filter((b) => b.status !== 'active').length,
     },
@@ -172,37 +178,25 @@ export async function dashboard(c: Ctx): Promise<ApiResponse> {
   });
 }
 
-/** 利用者(匿名のゲスト)の一覧。新しい順。属性の要約と、予約・来訪の件数。 */
+/**
+ * 利用者(匿名のゲスト = ブラウザ)の一覧。新しい順。「誰がいたか」だけを返す。
+ * 個人ごとの属性・予約・来訪・操作は返さない(行動はダッシュボードで全体の数としてだけ見る。2026-12-15 の決定)。
+ */
 export async function guests(c: Ctx): Promise<ApiResponse> {
   const limit = c.query.limit === undefined || c.query.limit === '' ? 200 : Number(c.query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw badRequest('limit は1〜1000の整数で指定してください');
   const t = c.deps.tables;
-  const [all, attributes, reservations, visits, businesses] = await Promise.all([
-    t.guests.scan(), t.attributes.scan(), t.reservations.scan(), t.visits.scan(), t.businesses.scan(),
-  ]);
-  const attrBy = new Map(attributes.map((a) => [a.userId, a]));
+  const [all, businesses] = await Promise.all([t.guests.scan(), t.businesses.scan()]);
   const memberOf = new Map<string, string>();
   for (const b of businesses) for (const u of b.memberUserIds) memberOf.set(u, b.businessId);
   const sorted = all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return ok({
     total: sorted.length,
-    items: sorted.slice(0, limit).map((g) => {
-      const a = attrBy.get(g.userId);
-      return {
-        userId: g.userId,
-        createdAt: g.createdAt,
-        lastSeenAt: g.lastSeenAt,
-        businessId: memberOf.get(g.userId) ?? null,
-        attributes: a ? {
-          ageBand: a.ageBand ?? null,
-          municipality: a.municipality ?? null,
-          children: hasChildren(a),
-          childAgeBands: a.familyComposition?.childAgeBands ?? [],
-          interests: a.interestCategories ?? [],
-        } : null,
-        reservations: reservations.filter((r) => r.userId === g.userId && r.status === 'active').length,
-        visits: visits.filter((v) => v.userId === g.userId).length,
-      };
-    }),
+    items: sorted.slice(0, limit).map((g) => ({
+      userId: g.userId,
+      createdAt: g.createdAt,
+      lastSeenAt: g.lastSeenAt,
+      businessId: memberOf.get(g.userId) ?? null,
+    })),
   });
 }
