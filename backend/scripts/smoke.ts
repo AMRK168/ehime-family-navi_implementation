@@ -132,7 +132,7 @@ section('予約');
 const rsv = await call('POST', '/reservations', { token: u1.token, body: { eventId: 'evt_sample04', reservedDate: TODAY } });
 check('POST /reservations 201', rsv.status === 201 && /^rsv_/.test(rsv.json.data.reservationId) && rsv.json.data.status === 'active', rsv.json);
 const dup = await call('POST', '/reservations', { token: u1.token, body: { eventId: 'evt_sample04', reservedDate: TODAY } });
-check('同一ユーザー×イベント×日の重複は 409 DUPLICATE_RESERVATION', dup.status === 409 && errCode(dup) === 'DUPLICATE_RESERVATION' && dup.json.error.message === 'すでに同じ日に予約があります', dup.json);
+check('同一ユーザー×イベント×日の重複は 409 DUPLICATE_RESERVATION', dup.status === 409 && errCode(dup) === 'DUPLICATE_RESERVATION' && dup.json.error.message === 'この日はすでに予定に入れています', dup.json);
 check('開催期間外は 400', (await call('POST', '/reservations', { token: u1.token, body: { eventId: 'evt_sample04', reservedDate: addDays(TODAY, 30) } })).status === 400);
 check('実在しない日付 / 形式違いは 400', (await call('POST', '/reservations', { token: u1.token, body: { eventId: 'evt_sample04', reservedDate: '2026-02-30' } })).status === 400 &&
   (await call('POST', '/reservations', { token: u1.token, body: { eventId: 'evt_sample04', reservedDate: '2026/11/01' } })).status === 400);
@@ -199,6 +199,8 @@ check('開催時間: 終了が開始より前・3つ以上・重なり・曜日�
   (await bad({ eventDraft: { ...draft, hours: { mode: 'daily', slots: [{ open: '09:00', close: '12:00' }, { open: '11:00', close: '14:00' }] } } })) === 400 &&
   (await bad({ eventDraft: { ...draft, hours: { mode: 'weekly', days: { mon: [] } } } })) === 400 &&
   (await bad({ eventDraft: { ...draft, hours: { mode: 'weekly', days: { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] } } } })) === 400);
+check('ホームページの URL: 任意。http/https 以外は 400', (await bad({ eventDraft: { ...draft, websiteUrl: 'javascript:alert(1)' } })) === 400 &&
+  (await bad({ eventDraft: { ...draft, websiteUrl: 'www.example.com' } })) === 400);
 check('事前の予約の要否: 欠落・不正値は 400', (await bad({ eventDraft: { ...draft, reservationRequired: undefined } })) === 400 && (await bad({ eventDraft: { ...draft, reservationRequired: 'yes' } })) === 400);
 check('開催日の決め方: 不正な決まり・開催日が1日も無い組み合わせは 400', (await bad({ eventDraft: { ...draft, recurrence: { type: 'every' } } })) === 400 &&
   (await bad({ eventDraft: { ...draft, recurrence: { type: 'dates', dates: [addDays(TODAY, 30)] } } })) === 400 &&
@@ -207,7 +209,7 @@ check('お休みの日が開催期間の外は 400', (await bad({ eventDraft: { 
 const s1 = await call('POST', '/submissions', { token: u1.token, body: subBase });
 check('POST /submissions 201 status=received', s1.status === 201 && /^sub_/.test(s1.json.data.submissionId) && s1.json.data.status === 'received', s1.json);
 const draft2 = { ...draft, title: `${RUN} 公開する電話`, imageKey: undefined };
-const s2 = await call('POST', '/submissions', { token: u1.token, body: { eventDraft: draft2, applicantContact: PUBLIC_PHONE, phonePublishAllowed: true } });
+const s2 = await call('POST', '/submissions', { token: u1.token, body: { eventDraft: { ...draft2, websiteUrl: 'https://example.com/shop' }, applicantContact: PUBLIC_PHONE, phonePublishAllowed: true } });
 check('電話番号掲載を許可した申請も 201', s2.status === 201, s2.json);
 
 section('運営(admin)');
@@ -235,6 +237,7 @@ if (ADMIN_KEY) {
   check('掲載不可: contactPhone のキー自体が存在しない', pub1 && !('contactPhone' in pub1) && pub1.source === 'user_submitted' && pub1.completeness === 'full', pub1);
   const pub2 = (await call('GET', `/events/${ap2.json.data.eventId}`, { token: u2.token })).json.data;
   check('掲載可: contactPhone が入る', pub2?.contactPhone === PUBLIC_PHONE, pub2);
+  check('ホームページの URL が公開データに入る / 未入力は null', pub2?.websiteUrl === 'https://example.com/shop' && pub1.websiteUrl === null, { a: pub1.websiteUrl, b: pub2?.websiteUrl });
   const listed = (await call('GET', `/events?keyword=${encodeURIComponent(RUN)}&limit=50`, { token: u2.token })).json.data as Json[];
   check('一覧にも掲載不可の電話番号は出ない / submissionStatus も出ない', listed.length === 2 && listed.every((e) => !JSON.stringify(e).includes(PRIVATE_PHONE) && !('submissionStatus' in e)), listed);
   check('imageUrl が付き、画像を取得できる', typeof pub1.imageUrl === 'string' && pub1.imageUrl.endsWith(`/${imageKey}`) && (await call('GET', pub1.imageUrl)).status === 200, pub1.imageUrl);

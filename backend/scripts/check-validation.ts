@@ -21,6 +21,7 @@ import { dedupeKey, validateAll, validateExtracted } from '../src/collector/vali
 import { createPageFetcher } from '../src/collector/fetchPage.js';
 import { isOpenDay, nextOpenDay, parseClosedDates, parseHours } from '../src/core/schedule.js';
 import { normalizeLegacyDraft } from '../src/core/handlers/admin.js';
+import { normalizePhone, phoneAppearsIn } from '../src/core/phone.js';
 import { expandOpenDates, parseRecurrence, recurrenceLabel, requireOpenDates } from '../src/core/recurrence.js';
 import type { EventDraft } from '../src/core/types.js';
 import { runApproveGeocodeChecks } from './approveGeocodeChecks.js';
@@ -230,6 +231,20 @@ await check('開催日の決め方: 隔週・毎月第n曜日・日付指定・�
   const e = { startDate: '2026-12-01', endDate: '2027-01-31', openDates: ['2026-12-05', '2026-12-19'], closedDates: [] as string[] };
   assert.equal(isOpenDay(e, '2026-12-12'), false);
   assert.equal(nextOpenDay(e, '2026-12-06'), '2026-12-19');
+});
+await check('電話番号: 形を整え、本文に書かれている番号だけ採用する', () => {
+  assert.equal(normalizePhone('０８９－９４８－６６８８'), '089-948-6688');
+  assert.equal(normalizePhone('089 (948) 6688'), '089-948-6688');
+  assert.equal(normalizePhone('0120-123-456'), '0120-123-456');
+  assert.equal(normalizePhone('090-1234-5678'), '090-1234-5678');
+  for (const bad of ['', '948-6688', '89-948-6688', '089-948-66889999', 'お問い合わせ', '+81-89-948-6688']) assert.equal(normalizePhone(bad), null, bad);
+  assert.equal(phoneAppearsIn('089-948-6688', '問い合わせ 089(948)6688 まで'), true);
+  assert.equal(phoneAppearsIn('089-948-6688', '問い合わせ ０８９－９４８－６６８８'), true);
+  assert.equal(phoneAppearsIn('089-948-6688', '問い合わせ 089-948-6600'), false, 'AI が作った番号');
+  const r = validateExtracted({ ...base, contactPhone: '089-948-6688' }, TODAY);
+  assert.ok(r.ok && r.event.contactPhone === '089-948-6688');
+  const r2 = validateExtracted({ ...base, contactPhone: '内線123' }, TODAY);
+  assert.ok(r2.ok && r2.event.contactPhone === null, '番号の形でなければ捨てる(イベント自体は残す)');
 });
 await check('ページ取得: 本文の受信中の時間切れは「取得の失敗」(fetch)として返す', async () => {
   // 実例(2026-12-03): 宇和島市で本文の受信中に時間切れになり、段階が「保存の失敗」(save)と誤って記録された。

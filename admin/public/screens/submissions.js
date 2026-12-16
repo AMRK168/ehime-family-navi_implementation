@@ -55,6 +55,7 @@ async function renderDetail(root, id, ctx) {
       ['料金', priceLabel(d.priceBand)],
       ['事前の予約', reservationLabel(d.reservationRequired)],
       ['場所', d.locationName ?? '—'],
+      ['ホームページ', /^https?:\/\//i.test(d.websiteUrl ?? '') ? h('a', { href: d.websiteUrl, target: '_blank', rel: 'noopener noreferrer' }, d.websiteUrl) : 'なし'],
       ['説明', h('div', { class: 'prewrap' }, d.description ?? '—')],
       ['画像', d.imageKey ? `あり(${d.imageKey})` : 'なし'],
       ['連絡先の電話', s.applicantContact ?? '—'],

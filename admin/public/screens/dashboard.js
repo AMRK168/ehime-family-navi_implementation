@@ -2,7 +2,7 @@
 import { barList, dailyBars } from '../charts.js';
 import {
   AGE_LABELS, ALT_APP_LABELS, CHILD_AGE_LABELS, CHILDREN_LABELS, INTEREST_LABELS, labelOf, LOCKED_PAGE_LABELS,
-  MUNICIPALITY_NAMES, SEARCH_METHOD_LABELS, SOURCE_LABELS, VIA_LABELS,
+  CONTACT_METHOD_LABELS, MUNICIPALITY_NAMES, SEARCH_METHOD_LABELS, SOURCE_LABELS, VIA_LABELS,
 } from '../labels.js';
 import { api, badge, dateLabel, emptyState, filterTabs, h, jst, pct, SUBMISSION_STATUS } from '../lib.js';
 import { getStartDate, setStartDate } from '../settings.js';
@@ -12,7 +12,7 @@ const DEFAULT_DAYS = '30';
 const SERIES = [
   { key: 'newUsers', label: '新規の利用者', tone: 'new', sum: true },
   { key: 'activeUsers', label: '利用した人', tone: 'active', sum: false },
-  { key: 'reservations', label: '予約', tone: 'rsv', sum: true },
+  { key: 'reservations', label: '予定に入れた数', tone: 'rsv', sum: true },
   { key: 'visits', label: '来訪の記録', tone: 'visit', sum: true },
 ];
 
@@ -77,19 +77,19 @@ function usersCard(u = {}) {
       stat('期間内の新規', `${n(u.newInPeriod)}人`),
       stat('DAU / WAU / MAU', `${n(u.dau)} / ${n(u.wau)} / ${n(u.mau)}`, '今日・7日・30日に使った人'),
       stat('再訪率', pct(u.returningRate),
-        [`予約した人 ${pct(u.returningRateReservers)}`, `予約していない人 ${pct(u.returningRateOthers)}`])),
+        [`予定に入れた人 ${pct(u.returningRateReservers)}`, `入れていない人 ${pct(u.returningRateOthers)}`])),
     h('p', { class: 'hint' }, '再訪率は、記録のある人のうち2日以上使った人の割合です。'));
 }
 
 function reservationsCard(r = {}, v = {}) {
   return h('section', { class: 'card kpi' },
-    h('h3', {}, '予約・来訪'),
+    h('h3', {}, '予定・来訪'),
     h('div', { class: 'stat-grid' },
-      stat('有効な予約', `${n(r.active)}件`, `取消 ${n(r.cancelled)}件`),
-      stat('予約した人数', `${n(r.users)}人`),
+      stat('予定に入れた数', `${n(r.active)}件`, `外した ${n(r.cancelled)}件`),
+      stat('予定に入れた人数', `${n(r.users)}人`),
       stat('来訪記録', `${n(v.total)}件`, `記録した人 ${n(v.users)}人`),
-      stat('予約あたりの来訪率', pct(v.perReservation)),
-      stat('掲載(事業者)イベントへの予約', `${n(r.onUserSubmittedEvents)}件`, null, true)));
+      stat('予定あたりの来訪率', pct(v.perReservation)),
+      stat('掲載(事業者)イベントを予定に入れた数', `${n(r.onUserSubmittedEvents)}件`, null, true)));
 }
 
 function listingsCard(s = {}) {
@@ -124,7 +124,7 @@ function dailyCard(daily) {
 
 /** 日ごとの数を CSV(Excel で開けるよう BOM 付きの UTF-8)で保存する。 */
 function downloadCsv(d) {
-  const header = ['日付', '新規の利用者', '利用した人', '予約', '来訪の記録'];
+  const header = ['日付', '新規の利用者', '利用した人', '予定に入れた数', '来訪の記録'];
   const lines = [header, ...(d.daily ?? []).map((x) => [x.date, x.newUsers, x.activeUsers, x.reservations, x.visits])]
     .map((row) => row.map((c) => `"${String(c ?? '').replaceAll('"', '""')}"`).join(','));
   const blob = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
@@ -155,7 +155,7 @@ function funnelCard(funnel) {
     funnel.length === 0 ? h('p', { class: 'muted' }, '表示・タップの記録はまだありません') : h('table', { class: 'table table-compact' },
       h('thead', {}, h('tr', {},
         h('th', {}, '経路'), h('th', { class: 'num' }, '表示'), h('th', { class: 'num' }, 'タップ'), h('th', { class: 'num' }, '詳細'),
-        h('th', { class: 'num' }, '予約'), h('th', { class: 'num' }, '来訪'), h('th', { class: 'num' }, '表示→予約'))),
+        h('th', { class: 'num' }, '予定'), h('th', { class: 'num' }, '来訪'), h('th', { class: 'num' }, '表示→予定'))),
       h('tbody', {}, funnel.map((f) => row(labelOf(VIA_LABELS, f.via), f)), row('合計', total, 'row-total'))),
     h('p', { class: 'hint' }, 'アプリの操作の記録(ログ)の件数です。全期間の合計です。'));
 }
@@ -163,9 +163,9 @@ function funnelCard(funnel) {
 function topEventsCard(events) {
   return h('section', { class: 'card col' },
     h('h3', {}, '人気のイベント(上位10件)'),
-    events.length === 0 ? h('p', { class: 'muted' }, '予約・来訪・詳細の表示はまだありません') : h('table', { class: 'table table-compact' },
+    events.length === 0 ? h('p', { class: 'muted' }, '予定・来訪・詳細の表示はまだありません') : h('table', { class: 'table table-compact' },
       h('thead', {}, h('tr', {},
-        h('th', { class: 'num' }, '#'), h('th', {}, 'イベント'), h('th', { class: 'num' }, '予約'), h('th', { class: 'num' }, '来訪'), h('th', { class: 'num' }, '詳細'))),
+        h('th', { class: 'num' }, '#'), h('th', {}, 'イベント'), h('th', { class: 'num' }, '予定'), h('th', { class: 'num' }, '来訪'), h('th', { class: 'num' }, '詳細'))),
       h('tbody', {}, events.map((e, i) => h('tr', {},
         h('td', { class: 'num muted' }, String(i + 1)),
         h('td', {},
@@ -174,7 +174,7 @@ function topEventsCard(events) {
         h('td', { class: 'num' }, n(e.reservations)),
         h('td', { class: 'num' }, n(e.visits)),
         h('td', { class: 'num' }, n(e.detailViews)))))),
-    h('p', { class: 'hint' }, '予約は有効なものだけ。全期間の合計です。'));
+    h('p', { class: 'hint' }, '予定は外されていないものだけ。全期間の合計です。'));
 }
 
 // ---------- 利用者属性 ----------
@@ -225,7 +225,8 @@ function otherCard(o) {
       h('dt', {}, 'スケジュールを開いた回数'), h('dd', {}, `${n(o.scheduleOpened ?? 0)}回`),
       h('dt', {}, '準備中ページの表示'), h('dd', {}, countList(o.lockedPageViews, LOCKED_PAGE_LABELS)),
       h('dt', {}, 'LINE / Instagram 起動'), h('dd', {}, countList(o.altAppLaunch, ALT_APP_LABELS)),
-      h('dt', {}, '検索の方法別'), h('dd', {}, countList(o.searches, SEARCH_METHOD_LABELS))),
+      h('dt', {}, '検索の方法別'), h('dd', {}, countList(o.searches, SEARCH_METHOD_LABELS)),
+      h('dt', {}, '主催者への連絡'), h('dd', {}, countList(o.organizerContact, CONTACT_METHOD_LABELS))),
     h('p', { class: 'hint' }, '全期間の回数です。'));
 }
 

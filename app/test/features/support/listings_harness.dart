@@ -3,6 +3,7 @@ import 'package:ehime_navi_app/features/submission/my_listings_screen.dart';
 import 'package:ehime_navi_app/models/event.dart';
 import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
+import 'package:ehime_navi_app/models/thread.dart';
 import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,6 +41,21 @@ Event listingEvent(
   expired: expired,
   recurrence: recurrence,
   openDates: openDates,
+);
+
+/// 掲載中のイベント [eventId] の運営とのやりとり。[lastOperator] は運営の最後の発言の日時。
+ThreadSummary listingThread(
+  String id,
+  String eventId, {
+  DateTime? lastOperator,
+}) => ThreadSummary(
+  threadId: id,
+  title: '朝市まつり',
+  submissionStatus: ThreadSubmissionStatus.published,
+  eventId: eventId,
+  createdAt: DateTime.utc(2026, 12, 1),
+  lastMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
+  lastOperatorMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
 );
 
 /// 掲載管理を開く。

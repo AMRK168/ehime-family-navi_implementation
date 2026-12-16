@@ -23,7 +23,7 @@ class SelectedDayList extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           child: Text(
-            '$headingの予約',
+            '$headingの予定',
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
@@ -36,7 +36,7 @@ class SelectedDayList extends ConsumerWidget {
             if (reservations.isEmpty) {
               return const Padding(
                 padding: EdgeInsets.all(32),
-                child: Center(child: Text('この日の予約はありません')),
+                child: Center(child: Text('この日の予定はありません')),
               );
             }
             return Column(

@@ -1,4 +1,5 @@
 import { isRealDate } from '../core/dates.js';
+import { normalizePhone } from '../core/phone.js';
 import type { Completeness } from '../core/types.js';
 
 // backend_spec 8.5.7 ④ サーバー側の二重検証。AIが isEvent=true と言っても鵜呑みにしない。
@@ -18,6 +19,7 @@ export interface ExtractedCandidate {
   description?: string;
   confidence: number;
   sourceDetailUrl?: string;
+  contactPhone?: string;
 }
 
 export interface ValidEvent {
@@ -28,6 +30,8 @@ export interface ValidEvent {
   description: string | null;
   category: string;
   sourceDetailUrl: string | null;
+  /** 問い合わせ先の電話番号(形を整えたもの)。本文に書かれているかは collect.ts で確かめる。 */
+  contactPhone: string | null;
   completeness: Completeness;
   missingFields: string[];
 }
@@ -118,6 +122,7 @@ export function validateExtracted(raw: unknown, today: string): ValidationResult
       description: description || null,
       category: KNOWN_CATEGORIES.includes(eventType) ? eventType : 'other',
       sourceDetailUrl: str(o.sourceDetailUrl) || null,
+      contactPhone: normalizePhone(str(o.contactPhone)),
       completeness: missingFields.length === 0 ? 'full' : 'partial',
       missingFields,
     },

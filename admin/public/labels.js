@@ -30,6 +30,9 @@ export const VIA_LABELS = {
 /** 検索の方法(search_performed の method)。 */
 export const SEARCH_METHOD_LABELS = { keyword: 'キーワード', map: '地図', date: '日付', recommend: 'おすすめ', other: 'その他' };
 
+/** 主催者への連絡(organizer_contact の method)。「☎ 確認する」とホームページのボタン。 */
+export const CONTACT_METHOD_LABELS = { phone: '電話', website: 'ホームページ', other: 'その他' };
+
 /** 準備中ページ(locked_page_view の page)と、代わりに開くアプリ(alt_app_launch の target)。 */
 export const LOCKED_PAGE_LABELS = { group: 'グループ', localens: 'みんなの体験(LocaLens)', other: 'その他' };
 export const ALT_APP_LABELS = { line: 'LINE', instagram: 'Instagram', other: 'その他' };

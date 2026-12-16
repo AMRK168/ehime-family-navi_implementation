@@ -24,6 +24,21 @@ export function assertDateOrder(startDate: string, endDate: string): void {
   if (endDate < startDate) throw badRequest('endDate は startDate 以降で指定してください');
 }
 
+const WEBSITE_MAX = 500;
+
+/** ホームページの URL(任意)。空なら null。http/https だけ。 */
+function websiteField(o: JsonObject): string | null {
+  const v = optString(o, 'websiteUrl', WEBSITE_MAX);
+  if (v === undefined) return null;
+  try {
+    const u = new URL(v);
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) throw new Error('scheme');
+  } catch {
+    throw badRequest('websiteUrl は http:// か https:// で始まるホームページの URL で指定してください');
+  }
+  return v;
+}
+
 function hoursNoteField(o: JsonObject): string | null {
   return optString(o, 'hoursNote', HOURS_NOTE_MAX) ?? null;
 }
@@ -58,6 +73,7 @@ export function parseDraft(o: JsonObject): EventDraft {
     recurrence,
     openDates: requireOpenDates({ startDate, endDate, recurrence, hours, closedDates }),
     reservationRequired: reqBoolean(o, 'reservationRequired'),
+    websiteUrl: websiteField(o),
   };
 }
 
@@ -110,7 +126,7 @@ export function keepRecurrence(r: Recurrence, startDate: string, endDate: string
   return { type: 'dates', dates };
 }
 
-const CHANGE_KEYS = ['title', 'locationName', 'description', 'priceBand', 'hoursNote', 'reservationRequired', 'startDate', 'endDate'] as const;
+const CHANGE_KEYS = ['title', 'locationName', 'description', 'priceBand', 'hoursNote', 'reservationRequired', 'websiteUrl', 'startDate', 'endDate'] as const;
 
 /** 変更の申請の内容。指定された項目だけ検証して返す。1項目以上が必要。 */
 export function parseChanges(v: unknown): ListingChanges {
@@ -124,6 +140,7 @@ export function parseChanges(v: unknown): ListingChanges {
   if (v.priceBand !== undefined) c.priceBand = reqOneOf(v.priceBand, SUBMITTABLE_PRICE_BANDS, 'priceBand');
   if (v.hoursNote !== undefined) c.hoursNote = hoursNoteField(v);
   if (v.reservationRequired !== undefined) c.reservationRequired = reqBoolean(v, 'reservationRequired');
+  if (v.websiteUrl !== undefined) c.websiteUrl = websiteField(v);
   const startDate = dateField(v, 'startDate');
   const endDate = dateField(v, 'endDate');
   if (startDate !== undefined) c.startDate = startDate;

@@ -47,6 +47,7 @@ class Event {
     this.recurrence,
     this.openDates,
     this.reservationRequired,
+    this.websiteUrl,
   });
 
   final String eventId;
@@ -74,7 +75,7 @@ class Event {
   /// 出典URL。`ai_collected` では必ず入る。
   final String? sourceUrl;
 
-  /// 予約できる最終日(日付のみ)。
+  /// 予定に入れられる最終日(掲載期限。日付のみ)。
   final DateTime? displayDeadline;
 
   /// `full` / `partial`。欠けた項目を「—」表示するためだけに使う。
@@ -82,7 +83,8 @@ class Event {
   final List<String> missingFields;
   final DateTime? createdAt;
 
-  /// `phonePublishAllowed=true` の掲載のみ入る。
+  /// 主催者の電話番号。掲載は `phonePublishAllowed=true` のときだけ、
+  /// AI収集は出典のページに問い合わせ先が書かれていたときだけ入る。
   final String? contactPhone;
 
   /// 場所の Google place_id(座標を Google から取ったときだけ入る)。地図アプリで目的地を正確に指すのに使う。
@@ -127,6 +129,9 @@ class Event {
 
   /// 事前の予約が必要か。null は不明(AI収集)。
   final bool? reservationRequired;
+
+  /// 主催者のホームページ(http/https)。無ければ null。
+  final String? websiteUrl;
 
   bool get isAiCollected => source == EventSource.aiCollected;
   bool get isPartial => completeness == 'partial';
@@ -180,6 +185,7 @@ class Event {
           ]
         : null,
     reservationRequired: json['reservationRequired'] as bool?,
+    websiteUrl: json['websiteUrl'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -223,5 +229,6 @@ class Event {
         ? null
         : [for (final d in openDates!) formatYmd(d)],
     'reservationRequired': reservationRequired,
+    'websiteUrl': websiteUrl,
   };
 }

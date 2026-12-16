@@ -13,7 +13,11 @@ class ChangeRequestDraft {
   final location = TextEditingController();
   final description = TextEditingController();
   final hoursNote = TextEditingController();
+  final website = TextEditingController();
   String? priceBand;
+
+  /// ホームページの掲載をやめる(true なら [website] の入力は使わない)。
+  bool clearWebsite = false;
 
   /// 事前の予約(null は変えない)。
   bool? reservationRequired;
@@ -32,6 +36,8 @@ class ChangeRequestDraft {
     priceBand: priceBand,
     hoursNote: _filled(hoursNote),
     reservationRequired: reservationRequired,
+    websiteUrl: clearWebsite ? null : _filled(website),
+    clearWebsite: clearWebsite,
     startDate: startDate,
     endDate: endDate,
   );
@@ -41,10 +47,11 @@ class ChangeRequestDraft {
     location.dispose();
     description.dispose();
     hoursNote.dispose();
+    website.dispose();
   }
 }
 
-/// 変更の申請の項目(イベント名・場所・説明・料金・時間の補足・事前の予約・開始日・終了日)。
+/// 変更の申請の項目(イベント名・場所・説明・ホームページ・料金・時間の補足・事前の予約・開始日・終了日)。
 class ChangeRequestFields extends StatelessWidget {
   const ChangeRequestFields({
     super.key,
@@ -59,7 +66,7 @@ class ChangeRequestFields extends StatelessWidget {
   static const String _required = 'required';
   static const String _notRequired = 'notRequired';
 
-  /// 料金・事前の予約・日付を変えたとき(親が setState する)。
+  /// 料金・事前の予約・日付・ホームページの掲載をやめるを変えたとき(親が setState する)。
   final VoidCallback onChanged;
   final bool enabled;
 
@@ -94,6 +101,27 @@ class ChangeRequestFields extends StatelessWidget {
           minLines: 2,
           maxLines: 5,
           decoration: const InputDecoration(labelText: '説明'),
+        ),
+        TextFormField(
+          controller: draft.website,
+          enabled: enabled && !draft.clearWebsite,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          maxLength: 500,
+          decoration: const InputDecoration(labelText: 'ホームページのURL'),
+          validator: (v) => draft.clearWebsite ? null : validateWebsiteUrl(v),
+        ),
+        CheckboxListTile(
+          value: draft.clearWebsite,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('ホームページの掲載をやめる'),
+          onChanged: enabled
+              ? (v) {
+                  draft.clearWebsite = v ?? false;
+                  onChanged();
+                }
+              : null,
         ),
         PriceBandField(
           value: draft.priceBand,

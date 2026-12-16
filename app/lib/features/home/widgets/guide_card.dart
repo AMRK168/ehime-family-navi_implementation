@@ -6,7 +6,7 @@ class GuideCard extends StatelessWidget {
 
   static const _steps = <(IconData, String)>[
     (Icons.search, '探す: キーワード・地図・日付などでイベントを見つけます'),
-    (Icons.event_available_outlined, '予約する: 行く日を決めると、スケジュールに入ります'),
+    (Icons.event_available_outlined, '予定に入れる: 行く日を決めると、スケジュールに入ります'),
     (Icons.check_circle_outline, '記録する: 行ったら「行ってきた」を押します(自分だけに表示されます)'),
   ];
 

@@ -173,6 +173,8 @@ export async function dashboard(c: Ctx): Promise<ApiResponse> {
       lockedPageViews: countBy(userLogs.filter((l) => l.eventType === 'locked_page_view'), (l) => String(l.payload.page ?? 'other')),
       altAppLaunch: countBy(userLogs.filter((l) => l.eventType === 'alt_app_launch'), (l) => String(l.payload.target ?? 'other')),
       searches: countBy(userLogs.filter((l) => l.eventType === 'search_performed'), (l) => String(l.payload.method ?? 'other')),
+      // 「☎ 確認する」・ホームページを押した回数(主催者に連絡しようとした数)
+      organizerContact: countBy(userLogs.filter((l) => l.eventType === 'organizer_contact'), (l) => String(l.payload.method ?? 'other')),
     },
     collection: recentRuns.map((r) => ({ startedAt: r.startedAt, succeeded: r.sitesSucceeded, failed: r.sitesFailed, deferred: r.sitesDeferred ?? 0, added: r.eventsAdded, updated: r.eventsUpdated })),
   });

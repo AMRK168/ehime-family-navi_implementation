@@ -18,6 +18,8 @@ class ListingChanges {
     this.priceBand,
     this.hoursNote,
     this.reservationRequired,
+    this.websiteUrl,
+    this.clearWebsite = false,
     this.startDate,
     this.endDate,
   });
@@ -30,6 +32,12 @@ class ListingChanges {
 
   /// 事前の予約が必要か(変えるときだけ)。
   final bool? reservationRequired;
+
+  /// 新しいホームページの URL(変えるときだけ)。
+  final String? websiteUrl;
+
+  /// true ならホームページの掲載をやめる(`websiteUrl: null` を送る。[websiteUrl] より優先)。
+  final bool clearWebsite;
   final DateTime? startDate;
   final DateTime? endDate;
 
@@ -42,6 +50,10 @@ class ListingChanges {
     if (priceBand != null) 'priceBand': priceBand,
     if (hoursNote != null) 'hoursNote': hoursNote,
     if (reservationRequired != null) 'reservationRequired': reservationRequired,
+    if (clearWebsite)
+      'websiteUrl': null
+    else if (websiteUrl != null)
+      'websiteUrl': websiteUrl,
     if (startDate != null) 'startDate': formatYmd(startDate!),
     if (endDate != null) 'endDate': formatYmd(endDate!),
   };

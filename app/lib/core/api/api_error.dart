@@ -35,7 +35,7 @@ class ApiException implements Exception {
     'FORBIDDEN' => 'この操作はできません',
     'NOT_FOUND' => '見つかりませんでした',
     'CONFLICT' => '操作が競合しました。内容を確認してください',
-    duplicateReservation => 'すでに予約済みです',
+    duplicateReservation => 'すでに予定に入れています',
     'RATE_LIMITED' => '時間をおいて再試行してください',
     network => 'ネットワークに接続できません。通信状況を確認してください',
     _ => '通信に失敗しました',

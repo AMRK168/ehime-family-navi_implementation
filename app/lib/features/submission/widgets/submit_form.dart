@@ -33,6 +33,7 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
   final _location = TextEditingController();
   final _description = TextEditingController();
   final _hoursNote = TextEditingController();
+  final _website = TextEditingController();
   final _phone = TextEditingController();
   DateTime? _start;
   DateTime? _end;
@@ -57,17 +58,19 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
     _location.dispose();
     _description.dispose();
     _hoursNote.dispose();
+    _website.dispose();
     _phone.dispose();
     super.dispose();
   }
 
-  /// 前回の内容をコピーする。開催日・お休みの日は新しく入れてもらう
+  /// 前回の内容(ホームページを含む)をコピーする。開催日・お休みの日は新しく入れてもらう
   /// (開催日の決め方はコピーし、「日付を選ぶ」の日付だけ空にする)。
   void _copyFrom(Event e) {
     _title.text = e.title;
     _location.text = e.locationName ?? '';
     _description.text = e.description ?? '';
     _hoursNote.text = e.hoursNote ?? '';
+    _website.text = e.websiteUrl ?? '';
     _price = PriceBand.submittable.contains(e.priceBand) ? e.priceBand : null;
     _reservationRequired = e.reservationRequired;
     _recurrence = RecurrenceDraft.fromRecurrence(
@@ -107,6 +110,7 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
       hours: _hours.toHours(),
       closedDates: _closed,
       hoursNote: _hoursNote.text.trim(),
+      websiteUrl: _website.text.trim(),
     );
     await ref
         .read(submitControllerProvider.notifier)
@@ -211,6 +215,20 @@ class _SubmitFormState extends ConsumerState<SubmitForm> {
             maxLines: 5,
             decoration: const InputDecoration(labelText: '説明(短文)'),
             validator: (v) => validateRequired(v, '説明'),
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: _website,
+            enabled: !submitting,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'ホームページのURL(任意)',
+              helperText: 'お持ちの場合だけ入力してください。空欄のままで申請できます',
+              helperMaxLines: 2,
+            ),
+            validator: validateWebsiteUrl,
           ),
           const SizedBox(height: 8),
           ImagePickerField(

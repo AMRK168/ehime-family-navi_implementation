@@ -137,6 +137,7 @@ function applyChanges(e: EventRecord, r: ListingRequest, now: string): EventReco
   if (ch.priceBand !== undefined) next.priceBand = ch.priceBand;
   if (ch.hoursNote !== undefined) next.hoursNote = ch.hoursNote;
   if (ch.reservationRequired !== undefined) next.reservationRequired = ch.reservationRequired;
+  if (ch.websiteUrl !== undefined) next.websiteUrl = ch.websiteUrl;
   if (ch.startDate !== undefined || ch.endDate !== undefined) {
     const start = ch.startDate ?? (e.startDate as string);
     const end = ch.endDate ?? e.endDate ?? start;

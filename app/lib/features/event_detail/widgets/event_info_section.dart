@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/maps/maps_links.dart';
 import '../../../models/event.dart';
@@ -7,15 +8,20 @@ import '../../common/format/category_labels.dart';
 import '../../common/format/date_format.dart';
 import '../../common/format/recurrence_format.dart';
 import '../../common/format/schedule_format.dart';
+import '../organizer_contact.dart';
 import 'external_launcher.dart';
 import 'info_row.dart';
 
-/// 日程・時間・お休み・料金・電話・場所・カテゴリ・説明の一覧。欠けた項目(`missingFields` か値なし)は「—」。
+/// 日程・時間・お休み・料金・電話・ホームページ・場所・カテゴリ・説明の一覧。欠けた項目(`missingFields` か値なし)は「—」。
 /// 不確かな値を断言しないため、`missingFields` に挙がっている項目は値があっても出さない。
-class EventInfoSection extends StatelessWidget {
-  const EventInfoSection({super.key, required this.event});
+/// 電話・ホームページの行を押すと `organizer_contact` を記録する([OrganizerContact])。
+class EventInfoSection extends ConsumerWidget {
+  const EventInfoSection({super.key, required this.event, required this.via});
 
   final Event event;
+
+  /// 詳細画面を開いた経由(AnalyticsVia)。
+  final String via;
 
   bool _missing(String field) => event.missingFields.contains(field);
 
@@ -59,13 +65,6 @@ class EventInfoSection extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     if (!await ExternalLauncher.openUrl(route.toString())) {
       messenger.showSnackBar(const SnackBar(content: Text('地図を開けませんでした')));
-    }
-  }
-
-  Future<void> _call(BuildContext context, String phone) async {
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await ExternalLauncher.dial(phone)) {
-      messenger.showSnackBar(const SnackBar(content: Text('電話アプリを開けませんでした')));
     }
   }
 
@@ -117,9 +116,11 @@ class EventInfoSection extends StatelessWidget {
   static const String reservationNotRequiredText = '予約は不要です';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final category = event.category;
     final phone = event.contactPhone;
+    final website = event.websiteUrl;
+    final websiteLabel = ExternalLauncher.shortLabelOf(website);
     final hours = hoursText(event.hours);
     final note = event.hoursNote?.trim();
     final closed = closedText(event);
@@ -161,7 +162,26 @@ class EventInfoSection extends StatelessWidget {
             icon: Icons.phone_outlined,
             label: '電話',
             value: phone,
-            onTap: () => _call(context, phone),
+            onTap: () => OrganizerContact.call(
+              context,
+              ref,
+              eventId: event.eventId,
+              phone: phone,
+              via: via,
+            ),
+          ),
+        if (website != null && websiteLabel != null)
+          InfoRow(
+            icon: Icons.language,
+            label: 'ホームページ',
+            value: websiteLabel,
+            onTap: () => OrganizerContact.openWebsite(
+              context,
+              ref,
+              eventId: event.eventId,
+              url: website,
+              via: via,
+            ),
           ),
         InfoRow(
           icon: Icons.place_outlined,

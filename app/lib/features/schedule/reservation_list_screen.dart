@@ -12,7 +12,7 @@ import 'schedule_providers.dart';
 import 'widgets/cancel_reservation_dialog.dart';
 import 'widgets/reservation_tile.dart';
 
-/// S-08 予約一覧。予約の確認とキャンセル。
+/// S-08 予定の一覧。予定の確認と「予定から外す」。
 class ReservationListScreen extends ConsumerStatefulWidget {
   const ReservationListScreen({super.key});
 
@@ -55,7 +55,7 @@ class _ReservationListScreenState extends ConsumerState<ReservationListScreen> {
       ref.read(analyticsProvider).log(AnalyticsEvents.reservationCancelled, {
         AnalyticsKeys.eventId: reservation.eventId,
       });
-      messenger.showSnackBar(const SnackBar(content: Text('予約をキャンセルしました')));
+      messenger.showSnackBar(const SnackBar(content: Text('予定から外しました')));
     } on ApiException catch (e) {
       // すでに無い予約なら一覧も取り直す。
       if (e.code == 'NOT_FOUND') ref.invalidate(reservationsProvider);
@@ -68,13 +68,13 @@ class _ReservationListScreenState extends ConsumerState<ReservationListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('予約一覧')),
+      appBar: AppBar(title: const Text('予定の一覧')),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: AsyncValueView<List<Reservation>>(
           value: ref.watch(reservationsProvider),
           onRetry: () => ref.invalidate(reservationsProvider),
-          emptyMessage: '予約はありません',
+          emptyMessage: '予定はありません',
           emptyIcon: Icons.event_busy_outlined,
           data: (all) {
             final active = all.where((r) => r.isActive).toList()

@@ -49,14 +49,14 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
   if (!event || !isPublished(event)) throw notFound('イベントが見つかりませんでした');
 
   const span = eventSpan(event.startDate, event.endDate);
-  if (!span) throw badRequest('開催日が未定のイベントは予約できません');
-  if (reservedDate < span.start || reservedDate > span.end) throw badRequest('予約日がイベントの開催期間外です');
-  if (event.displayDeadline && reservedDate > event.displayDeadline) throw badRequest('予約日が掲載期限を過ぎています');
-  if (!isOpenDay(event, reservedDate)) throw badRequest('予約日はイベントのお休みの日です');
+  if (!span) throw badRequest('開催日が未定のイベントは予定に入れられません');
+  if (reservedDate < span.start || reservedDate > span.end) throw badRequest('選んだ日がイベントの開催期間外です');
+  if (event.displayDeadline && reservedDate > event.displayDeadline) throw badRequest('選んだ日が掲載期限を過ぎています');
+  if (!isOpenDay(event, reservedDate)) throw badRequest('選んだ日はイベントのお休みの日です');
 
   const mine = await c.deps.tables.reservations.query(c.userId);
   if (mine.some((r) => r.status === 'active' && r.eventId === eventId && r.reservedDate === reservedDate)) {
-    throw new ApiError('DUPLICATE_RESERVATION', 409, 'すでに同じ日に予約があります');
+    throw new ApiError('DUPLICATE_RESERVATION', 409, 'この日はすでに予定に入れています');
   }
 
   const reservationId = newId('rsv');
@@ -76,7 +76,7 @@ export async function create(c: AuthedCtx): Promise<ApiResponse> {
 export async function cancel(c: AuthedCtx): Promise<ApiResponse> {
   const reservationId = c.params.reservationId as string;
   const found = await c.deps.tables.reservations.get(c.userId, reservationId);
-  if (!found) throw notFound('予約が見つかりませんでした');
+  if (!found) throw notFound('予定が見つかりませんでした');
   if (found.status === 'active') {
     await c.deps.tables.reservations.put({ ...found, status: 'cancelled', cancelledAt: new Date().toISOString() });
   }

@@ -23,6 +23,17 @@ void main() {
     });
   });
 
+  test('validateWebsiteUrl は空なら通し、http/https の URL だけ認める', () {
+    expect(validateWebsiteUrl(null), isNull);
+    expect(validateWebsiteUrl('  '), isNull);
+    expect(validateWebsiteUrl('https://example.jp/shop'), isNull);
+    expect(validateWebsiteUrl(' http://example.jp '), isNull);
+    const message = 'http:// か https:// で始まるURLを入力してください';
+    for (final bad in ['example.jp', 'ftp://example.jp', 'https://', 'javascript:alert(1)', 'https://u:p@example.jp']) {
+      expect(validateWebsiteUrl(bad), message, reason: bad);
+    }
+  });
+
   test('validateRequired は空白だけも不可', () {
     expect(validateRequired('  ', '場所'), '場所を入力してください');
     expect(validateRequired('松山城', '場所'), isNull);

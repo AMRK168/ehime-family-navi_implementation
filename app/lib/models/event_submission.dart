@@ -18,6 +18,7 @@ class EventDraft {
     this.closedDates = const [],
     this.hoursNote,
     this.recurrence = const EventRecurrence.daily(),
+    this.websiteUrl,
   });
 
   final String title;
@@ -49,6 +50,9 @@ class EventDraft {
   /// 事前の予約が必要か(必須)。
   final bool reservationRequired;
 
+  /// ホームページの URL(任意。http/https・500字以内)。空なら送らない。
+  final String? websiteUrl;
+
   /// 画像のアップロード後に imageKey だけ差し替える。
   EventDraft withImageKey(String? key) => EventDraft(
     title: title,
@@ -63,10 +67,12 @@ class EventDraft {
     closedDates: closedDates,
     hoursNote: hoursNote,
     recurrence: recurrence,
+    websiteUrl: websiteUrl,
   );
 
   Map<String, dynamic> toJson() {
     final note = hoursNote?.trim();
+    final website = websiteUrl?.trim();
     return {
       'title': title,
       'startDate': formatYmd(startDate),
@@ -80,6 +86,7 @@ class EventDraft {
       if (note != null && note.isNotEmpty) 'hoursNote': note,
       'recurrence': recurrence.toJson(),
       'reservationRequired': reservationRequired,
+      if (website != null && website.isNotEmpty) 'websiteUrl': website,
     };
   }
 }

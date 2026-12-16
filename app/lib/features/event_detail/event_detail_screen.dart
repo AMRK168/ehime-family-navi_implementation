@@ -9,6 +9,7 @@ import 'event_detail_providers.dart';
 import 'widgets/ai_collected_notice.dart';
 import 'widgets/event_header.dart';
 import 'widgets/event_info_section.dart';
+import 'widgets/organizer_call_button.dart';
 import 'widgets/reservation_button.dart';
 import 'widgets/share_section.dart';
 import 'widgets/visit_button.dart';
@@ -83,12 +84,16 @@ class _Body extends StatelessWidget {
       children: [
         EventHeader(event: event),
         gap,
-        EventInfoSection(event: event),
+        EventInfoSection(event: event, via: via),
         const SizedBox(height: 8),
         const VisitCautionNote(),
         if (event.isAiCollected) ...[gap, AiCollectedNotice(event: event)],
         gap,
         ReservationButton(event: event, via: via),
+        if (OrganizerCallButton.isShownFor(event)) ...[
+          const SizedBox(height: 8),
+          OrganizerCallButton(event: event, via: via),
+        ],
         gap,
         VisitButton(eventId: event.eventId, via: via),
         gap,

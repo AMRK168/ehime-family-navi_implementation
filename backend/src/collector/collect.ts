@@ -11,6 +11,7 @@ import { CollectError, errorMessage, QuotaExceededError } from './errors.js';
 import { sweepCoordinates } from './coordinates.js';
 import { sweepBusinesses } from '../core/businessSweep.js';
 import { buildCollectedEvent, EventIndex } from './eventStore.js';
+import { phoneAppearsIn } from '../core/phone.js';
 import type { CollectServices } from './services.js';
 import { acquire } from './siteCollector.js';
 import { validateAll, type ValidEvent } from './validate.js';
@@ -29,6 +30,12 @@ function resolveSourceUrl(valid: ValidEvent, site: SourceSite, urlSource: string
   const url = valid.sourceDetailUrl;
   if (url && /^https?:\/\//i.test(url) && (urlSource === null || urlSource.includes(url))) return url;
   return site.url;
+}
+
+/** 電話番号は(AI抽出の場合)本文に実際に書かれているものだけ採用。iCal は配信元の値なのでそのまま。 */
+function resolvePhone(valid: ValidEvent, urlSource: string | null): string | null {
+  if (!valid.contactPhone) return null;
+  return urlSource === null || phoneAppearsIn(valid.contactPhone, urlSource) ? valid.contactPhone : null;
 }
 
 /** 除外理由の内訳。例: "除外: past×2, recurring_term×1" */
@@ -91,6 +98,7 @@ async function collectSite(site: SourceSite, tables: Tables, services: CollectSe
       site,
       valid,
       sourceUrl: resolveSourceUrl(valid, site, acquired.urlSource),
+      contactPhone: resolvePhone(valid, acquired.urlSource),
       coords,
       coordsTriedAt,
       existing,

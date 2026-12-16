@@ -13,7 +13,7 @@ import { asObject, optString, reqOneOf, reqString } from '../validation.js';
 
 const MESSAGE_MAX = 1000;
 const CHANGE_LABELS: Record<keyof ListingChanges, string> = {
-  title: 'イベント名', locationName: '場所', description: '説明', priceBand: '料金', hoursNote: '時間の補足', reservationRequired: '事前の予約',
+  title: 'イベント名', locationName: '場所', description: '説明', priceBand: '料金', hoursNote: '時間の補足', reservationRequired: '事前の予約', websiteUrl: 'ホームページ',
   startDate: '開始日', endDate: '終了日',
 };
 

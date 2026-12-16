@@ -44,7 +44,7 @@ void main() {
     _reservation('r2', '親子工作教室', todayDate.add(const Duration(days: 1))),
   ];
 
-  testWidgets('スケジュール: カレンダーと選択日の予約を表示し、表示時に schedule_opened を記録', (tester) async {
+  testWidgets('スケジュール: カレンダーと選択日の予定を表示し、表示時に schedule_opened を記録', (tester) async {
     useTallScreen(tester);
     final h = await TestHarness.create(
       overrides: [
@@ -58,14 +58,14 @@ void main() {
 
     expect(find.byType(TableCalendar<Reservation>), findsOneWidget);
     expect(find.text('朝市まつり'), findsOneWidget);
-    expect(find.text('親子工作教室'), findsNothing, reason: '選択日(今日)の予約だけ');
+    expect(find.text('親子工作教室'), findsNothing, reason: '選択日(今日)の予定だけ');
     expect(h.logsOf('schedule_opened'), hasLength(1));
     expect(h.logsOf('schedule_opened').single['payload'], {
       'reservationCount': 2,
     });
   });
 
-  testWidgets('スケジュール: 予約が無い日は空表示', (tester) async {
+  testWidgets('スケジュール: 予定が無い日は空表示', (tester) async {
     useTallScreen(tester);
     final h = await TestHarness.create(
       overrides: [reservationsProvider.overrideWith((ref) async => [])],
@@ -74,10 +74,10 @@ void main() {
     await tester.pumpWidget(h.app(const ScheduleScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('この日の予約はありません'), findsOneWidget);
+    expect(find.text('この日の予定はありません'), findsOneWidget);
   });
 
-  testWidgets('予約一覧: お休みになった日の予約に案内を出す', (tester) async {
+  testWidgets('予定の一覧: お休みになった日の予定に案内を出す', (tester) async {
     final h = await TestHarness.create(
       overrides: [
         reservationsProvider.overrideWith(
@@ -107,7 +107,7 @@ void main() {
     );
   });
 
-  testWidgets('予約一覧: キャンセルの確認 → cancel → reservation_cancelled', (tester) async {
+  testWidgets('予定の一覧: 「予定から外す」の確認 → cancel → reservation_cancelled', (tester) async {
     final fake = _FakeReservationRepository();
     final h = await TestHarness.create(
       overrides: [
@@ -122,18 +122,18 @@ void main() {
     expect(find.text('親子工作教室'), findsOneWidget);
     expect(h.logsOf('screen_view').single['payload'], {'screen': 'S-08'});
 
-    await tester.tap(find.text('キャンセル').first);
+    await tester.tap(find.text('予定から外す').first);
     await tester.pumpAndSettle();
-    expect(find.text('予約をキャンセルしますか?'), findsOneWidget);
+    expect(find.text('予定から外しますか?'), findsOneWidget);
 
     // 「戻る」では何も起きない。
     await tester.tap(find.text('戻る'));
     await tester.pumpAndSettle();
     expect(fake.cancelled, isEmpty);
 
-    await tester.tap(find.text('キャンセル').first);
+    await tester.tap(find.text('予定から外す').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('キャンセルする'));
+    await tester.tap(find.text('外す'));
     await tester.pumpAndSettle();
 
     expect(fake.cancelled, ['r1']);

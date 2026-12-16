@@ -1,6 +1,4 @@
 import 'package:ehime_navi_app/features/common/widgets/choice_buttons.dart';
-import 'package:ehime_navi_app/app/main_navigation_providers.dart';
-import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
 import 'package:ehime_navi_app/features/submission/event_submit_screen.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
@@ -16,52 +14,13 @@ import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
 import 'package:ehime_navi_app/models/price_band.dart';
 import 'package:ehime_navi_app/models/thread.dart';
-import 'package:ehime_navi_app/repositories/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 import '../support/fakes.dart';
-import '../support/harness.dart';
-
-const _phone = '089-123-4567';
-
-Future<(TestHarness, FakeSubmissionRepository)> _open(
-  WidgetTester tester, {
-  Event? resubmit,
-  FakeThreadRepository? threads,
-}) async {
-  useTallScreen(tester);
-  final repo = FakeSubmissionRepository();
-  final h = await TestHarness.create(
-    overrides: [
-      submissionRepositoryProvider.overrideWithValue(repo),
-      threadRepositoryProvider.overrideWithValue(
-        threads ?? FakeThreadRepository(),
-      ),
-      currentUserIdProvider.overrideWithValue('u1'),
-    ],
-  );
-  h.container.read(selectedTabProvider.notifier).select(MainTab.submit);
-  if (resubmit != null) {
-    h.container.read(resubmitSourceProvider.notifier).set(resubmit);
-  }
-  await tester.pumpWidget(h.app(const EventSubmitScreen()));
-  await tester.pump();
-  return (h, repo);
-}
-
-Future<void> _type(WidgetTester tester, String label, String text) =>
-    tester.enterText(find.widgetWithText(TextFormField, label), text);
-
-/// 開始日: 日付の選択画面を開き、そのまま OK(今日)。
-Future<void> _pickStartToday(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(InkWell, '開始日'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('OK'));
-  await tester.pumpAndSettle();
-}
+import '../support/submit_harness.dart';
 
 void main() {
   setUpAll(() => initializeDateFormatting('ja_JP'));
@@ -69,7 +28,7 @@ void main() {
   testWidgets('未入力・参加費・掲載可否の未選択では送信できない。submission_started は1回', (
     tester,
   ) async {
-    final (h, repo) = await _open(tester);
+    final (h, repo) = await openSubmitScreen(tester);
     expect(find.text('イベント掲載には運営の確認が必要です。申請後、運営からご連絡のうえ掲載します'), findsOneWidget);
     expect(find.text(kListingPeriodNotice), findsOneWidget);
     expect(find.text('掲載者コードをお持ちの方はこちら'), findsNothing);
@@ -92,7 +51,7 @@ void main() {
   });
 
   testWidgets('開催日の決め方: 開催日が1日も無ければ送信できない。決まりと事前の予約を送る', (tester) async {
-    final (_, repo) = await _open(tester);
+    final (_, repo) = await openSubmitScreen(tester);
     final today = DateTime.now();
     final todayKey = EventHours.weekdayKeyOf(today);
     final otherKey = EventHours.weekdayKeyOf(
@@ -101,11 +60,11 @@ void main() {
     Finder weekdayChip(String key) =>
         find.widgetWithText(ChoiceButton, EventHours.weekdayLabels[key]!);
 
-    await _type(tester, 'イベント名', '朝市まつり');
-    await _type(tester, '場所', '松山城');
-    await _type(tester, '説明(短文)', '地元の朝市です');
-    await _type(tester, '連絡先の電話番号(必須)', _phone);
-    await _pickStartToday(tester);
+    await typeInto(tester, 'イベント名', '朝市まつり');
+    await typeInto(tester, '場所', '松山城');
+    await typeInto(tester, '説明(短文)', '地元の朝市です');
+    await typeInto(tester, '連絡先の電話番号(必須)', kTestPhone);
+    await pickStartToday(tester);
     expect(
       find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(today)}(全1日)'),
       findsOneWidget,
@@ -150,7 +109,7 @@ void main() {
       recurrence: EventRecurrence.dates([DateTime(2026, 9, 5)]),
       reservationRequired: false,
     );
-    await _open(tester, resubmit: previous);
+    await openSubmitScreen(tester, resubmit: previous);
     final chip = tester.widget<ChoiceButton>(
       find.widgetWithText(ChoiceButton, '日付を選ぶ'),
     );
@@ -161,18 +120,18 @@ void main() {
 
   testWidgets('入力 → 申請 → 完了表示。日付だけ・料金帯・時間を送り、電話番号は残らない', (tester) async {
     final threads = FakeThreadRepository();
-    final (h, repo) = await _open(tester, threads: threads);
+    final (h, repo) = await openSubmitScreen(tester, threads: threads);
     // アプリではタブのアイコンが一覧を見続けている。
     h.container.listen(threadsProvider, (_, _) {});
     await tester.pump();
     final listCallsBefore = threads.listCalls;
 
-    await _type(tester, 'イベント名', '朝市まつり');
-    await _type(tester, '場所', '松山城');
-    await _type(tester, '説明(短文)', '地元の朝市です');
-    await _type(tester, '時間の補足(任意)', '最終受付は11:30');
-    await _type(tester, '連絡先の電話番号(必須)', _phone);
-    await _pickStartToday(tester);
+    await typeInto(tester, 'イベント名', '朝市まつり');
+    await typeInto(tester, '場所', '松山城');
+    await typeInto(tester, '説明(短文)', '地元の朝市です');
+    await typeInto(tester, '時間の補足(任意)', '最終受付は11:30');
+    await typeInto(tester, '連絡先の電話番号(必須)', kTestPhone);
+    await pickStartToday(tester);
     // 毎日同じ: 時間を追加 → 開始(10:00)→ 終了(17:00)。
     await tester.tap(find.text('毎日同じ'));
     await tester.pumpAndSettle();
@@ -212,7 +171,7 @@ void main() {
     expect(draft['reservationRequired'], isFalse);
     expect(draft['hoursNote'], '最終受付は11:30');
     expect(draft['title'], '朝市まつり');
-    expect(sent.applicantContact, _phone);
+    expect(sent.applicantContact, kTestPhone);
     expect(sent.phonePublishAllowed, isFalse);
     expect(sent.previousEventId, isNull);
     expect(sent.eventDraft.imageKey, isNull);
@@ -239,7 +198,7 @@ void main() {
 
   testWidgets('申請の履歴: スレッドが無ければ出さない', (tester) async {
     final threads = FakeThreadRepository();
-    await _open(tester, threads: threads);
+    await openSubmitScreen(tester, threads: threads);
     await tester.pumpAndSettle();
     expect(threads.listCalls, 1);
     expect(find.text(SubmissionHistorySection.heading), findsNothing);
@@ -285,7 +244,7 @@ void main() {
         createdAt: DateTime.utc(2026, 12, 5),
       ),
     ];
-    final (h, _) = await _open(tester, threads: threads);
+    final (h, _) = await openSubmitScreen(tester, threads: threads);
     await tester.pumpAndSettle();
 
     expect(find.text(SubmissionHistorySection.heading), findsOneWidget);
@@ -313,7 +272,7 @@ void main() {
   });
 
   testWidgets('時間の補足は60字まで', (tester) async {
-    await _open(tester);
+    await openSubmitScreen(tester);
     final field = tester.widget<TextField>(
       find.descendant(
         of: find.widgetWithText(TextFormField, '時間の補足(任意)'),
@@ -340,7 +299,7 @@ void main() {
       recurrence: EventRecurrence.biweekly([todayKey]),
       reservationRequired: true,
     );
-    final (h, repo) = await _open(tester, resubmit: previous);
+    final (h, repo) = await openSubmitScreen(tester, resubmit: previous);
 
     expect(find.text(ResubmitBanner.label), findsOneWidget);
     String textOf(String label) => tester
@@ -354,8 +313,8 @@ void main() {
     expect(find.text('9:00〜12:00'), findsOneWidget);
     expect(find.text('選択してください'), findsNWidgets(2), reason: '開始日・終了日は空');
 
-    await _type(tester, '連絡先の電話番号(必須)', _phone);
-    await _pickStartToday(tester);
+    await typeInto(tester, '連絡先の電話番号(必須)', kTestPhone);
+    await pickStartToday(tester);
     await tester.tap(find.text('掲載してよい'));
     await tester.pump();
     await tester.tap(find.text('申請する'));

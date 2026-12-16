@@ -19,7 +19,7 @@ class ReservationWindow {
   final DateTime? first;
   final DateTime? last;
 
-  /// 予約できない理由(ユーザーに見せる文)。予約できるときは null。
+  /// 予定に入れられない理由(ユーザーに見せる文)。入れられるときは null。
   final String? unavailableReason;
 
   final Event? event;
@@ -39,12 +39,14 @@ class ReservationWindow {
   factory ReservationWindow.of(Event event, DateTime now) {
     final span = eventSpanOf(event);
     if (span == null) {
-      return const ReservationWindow._(unavailableReason: '開催日が未定のため、予約できません');
+      return const ReservationWindow._(
+        unavailableReason: '開催日が未定のため、予定に入れられません',
+      );
     }
     final today = DateUtils.dateOnly(now);
     if (today.isAfter(span.end)) {
       return const ReservationWindow._(
-        unavailableReason: '開催が終了しているため、予約できません',
+        unavailableReason: '開催が終了しているため、予定に入れられません',
       );
     }
     final from = span.start.isAfter(today) ? span.start : today;
@@ -54,13 +56,15 @@ class ReservationWindow {
         ? deadline
         : span.end;
     if (from.isAfter(last)) {
-      return const ReservationWindow._(unavailableReason: '予約の受付期限を過ぎています');
+      return const ReservationWindow._(
+        unavailableReason: '掲載期限を過ぎているため、予定に入れられません',
+      );
     }
     final firstOpen = nextOpenDay(event, from, until: last);
     // カレンダーは最初の開催日から最後の開催日まで(開催日の一覧がある掲載はその一覧の範囲)。
     final lastOpen = lastOpenDay(event, from, until: last);
     if (firstOpen == null || lastOpen == null) {
-      return const ReservationWindow._(unavailableReason: '予約できる開催日がありません');
+      return const ReservationWindow._(unavailableReason: '予定に入れられる開催日がありません');
     }
     return ReservationWindow._(first: firstOpen, last: lastOpen, event: event);
   }

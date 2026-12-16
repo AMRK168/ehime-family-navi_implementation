@@ -6,7 +6,7 @@ import '../../common/format/date_format.dart';
 import '../../common/widgets/date_badge.dart';
 import 'instagram_post_providers.dart';
 
-/// 投稿に載せるイベントを選ぶ一覧。予約中・行ってきたイベントを先に、その後に開催中・近日のイベント。
+/// 投稿に載せるイベントを選ぶ一覧。予定に入れた・行ってきたイベントを先に、その後に開催中・近日のイベント。
 /// 上部の欄でイベント名・場所をしぼりこめる。イベントを載せずに開くこともできる。
 class EventPicker extends StatefulWidget {
   const EventPicker({
@@ -111,7 +111,7 @@ class _List extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         if (related.isNotEmpty) ...[
-          const _Header('予約・行ってきたイベント'),
+          const _Header('予定・行ってきたイベント'),
           for (final c in related)
             _Tile(candidate: c, onTap: () => onSelect(c)),
         ],

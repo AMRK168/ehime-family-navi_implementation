@@ -4,7 +4,7 @@ import '../../../models/reservation.dart';
 import '../../common/format/date_format.dart';
 import '../../common/widgets/date_badge.dart';
 
-/// 予約1件の行。スケジュール(タップで詳細)と予約一覧(キャンセルつき)で共用する。
+/// 予約1件の行。スケジュール(タップで詳細)と予定の一覧(「予定から外す」つき)で共用する。
 ///
 /// `Reservation` に場所の項目は無いので、タイトルと予約日だけを表示する。
 class ReservationTile extends StatelessWidget {
@@ -19,10 +19,10 @@ class ReservationTile extends StatelessWidget {
   final Reservation reservation;
   final VoidCallback? onTap;
 
-  /// 指定するとキャンセルボタンを出す。
+  /// 指定すると「予定から外す」ボタンを出す。
   final VoidCallback? onCancel;
 
-  /// キャンセル処理中はボタンを無効にする。
+  /// 外す処理中はボタンを無効にする。
   final bool cancelling;
 
   /// 予約の後に主催者がその日をお休みにした(または掲載を取り下げた)ときの案内。
@@ -74,7 +74,7 @@ class ReservationTile extends StatelessWidget {
               if (onCancel != null)
                 TextButton(
                   onPressed: cancelling ? null : onCancel,
-                  child: const Text('キャンセル'),
+                  child: const Text('予定から外す'),
                 )
               else
                 const Icon(Icons.chevron_right),

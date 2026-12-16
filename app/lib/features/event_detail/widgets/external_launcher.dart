@@ -1,8 +1,29 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// 外部アプリ(ブラウザ・電話)を開く。失敗は false で返し、呼び出し側が SnackBar を出す。
 abstract final class ExternalLauncher {
+  /// スマホ(iPhone / Android)か。Flutter Web では defaultTargetPlatform がブラウザの OS を表す。
+  static bool get isMobileDevice =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.android;
+
+  /// 表示用に短くした URL(ホスト名 + パス。`www.`・末尾の `/`・クエリは省く)。不正なら null。
+  static String? shortLabelOf(String? raw, {int maxLength = 40}) {
+    final uri = parseHttpUrl(raw);
+    if (uri == null) return null;
+    final host = uri.host.startsWith('www.') ? uri.host.substring(4) : uri.host;
+    var path = uri.path;
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    final label = '$host$path';
+    return label.length <= maxLength
+        ? label
+        : '${label.substring(0, maxLength - 1)}…';
+  }
+
   /// http/https で、ホストを持つ URL だけ受け付ける。それ以外は null。
   static Uri? parseHttpUrl(String? raw) {
     final uri = Uri.tryParse(raw?.trim() ?? '');

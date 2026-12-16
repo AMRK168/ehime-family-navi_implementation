@@ -67,7 +67,7 @@ class _ReservationSheetState extends ConsumerState<ReservationSheet> {
         AnalyticsKeys.via: widget.via,
         AnalyticsKeys.reservedDate: formatYmd(_selected),
       });
-      // スケジュール(S-07)・予約一覧(S-08)・詳細の「予約済み」表示が取り直される。
+      // スケジュール(S-07)・予定の一覧(S-08)・詳細の「予定に入れています」表示が取り直される。
       ref.invalidate(reservationsProvider);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
@@ -90,7 +90,7 @@ class _ReservationSheetState extends ConsumerState<ReservationSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('予約日を選ぶ', style: theme.textTheme.titleLarge),
+          Text('行く日を選ぶ', style: theme.textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
             widget.event.title,
@@ -131,7 +131,7 @@ class _ReservationSheetState extends ConsumerState<ReservationSheet> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text('${formatDateJa(_selected)}で予約する'),
+                : Text('${formatDateJa(_selected)}を予定に入れる'),
           ),
         ],
       ),

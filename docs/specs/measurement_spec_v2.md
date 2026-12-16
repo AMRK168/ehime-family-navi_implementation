@@ -54,6 +54,7 @@
 | `attribute_set` | 利用者属性を保存 | `ageBand`, `municipality`, `familyShape`（人数構成の型）, `interestCount` | Q1 |
 | `locked_page_view` | 封鎖ページ表示 | `page`（group/localens） | Q1（ニーズ把握） |
 | `alt_app_launch` | LINE/Instagram起動ボタン押下 | `target`（line/instagram）。instagram は投稿画面を開いたときに `withEvent`（イベントを載せたか）、`postKind`（visited/planned/wish）、`eventId` も記録（2026-12-02 追加） | Q1（代替ニーズの強さ） |
+| `organizer_contact` | イベント詳細の「☎ 確認する」かホームページを押した（2026-12-16 追加） | `eventId`, `method`（phone/website）, `via`。電話番号・URL は入れない | Q2（予定に入れたあと主催者に連絡しようとしたか） |
 
 > **事業者のログ（2026-12-03 追加）**: 送ったゲストが事業者のメンバーなら、サーバーが `isBusiness: true` を付けて保存する。事業者は自分の掲載を確認するために操作するので、実証実験の分析（Q1〜Q4）では `isBusiness: true` のログを外す（`business_listing_spec_v2.md` 4.6）。
 

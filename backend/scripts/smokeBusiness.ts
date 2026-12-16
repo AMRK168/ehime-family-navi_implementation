@@ -165,6 +165,9 @@ export async function runBusinessChecks(x: BusinessSmokeCtx): Promise<void> {
   check('お休みで残りの開催日を全部休みにするのは認める(一覧に出なくなる)', allClosed.status === 200 && allClosed.json.data.openDates.length === 0 &&
     !((await call('GET', `/events?keyword=${encodeURIComponent(`${run} 指定日`)}&limit=50`, { token: u2.token })).json.data as Json[]).some((e) => e.eventId === ev.eventId), allClosed.json);
   const rr = await call('POST', `/my-listings/${ev.eventId}/requests`, { token: u1.token, body: { type: 'change', changes: { reservationRequired: true } } });
+  const ws = await call('POST', `/my-listings/${ev.eventId}/requests`, { token: u1.token, body: { type: 'change', changes: { websiteUrl: 'https://example.com/new' } } });
+  check('ホームページは変更の申請で変えられる(不正な URL は 400)', ws.status === 201 && ws.json.data.changes.websiteUrl === 'https://example.com/new' &&
+    (await call('POST', `/my-listings/${ev.eventId}/requests`, { token: u1.token, body: { type: 'change', changes: { websiteUrl: 'ftp://x' } } })).status === 400, ws.json);
   check('事前の予約の要否は変更の申請で変えられる', rr.status === 201 && rr.json.data.changes.reservationRequired === true, rr.json);
 
   section('掲載期間・取り下げ');

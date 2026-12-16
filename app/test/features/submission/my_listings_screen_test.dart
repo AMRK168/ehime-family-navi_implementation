@@ -6,13 +6,11 @@ import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
 import 'package:ehime_navi_app/features/common/format/recurrence_format.dart';
 import 'package:ehime_navi_app/features/submission/listing_actions.dart';
-import 'package:ehime_navi_app/features/submission/listing_request_sheet.dart';
 import 'package:ehime_navi_app/features/submission/my_listings_screen.dart';
 import 'package:ehime_navi_app/features/submission/schedule_edit_sheet.dart';
 import 'package:ehime_navi_app/features/submission/submission_providers.dart';
 import 'package:ehime_navi_app/features/submission/widgets/listing_tile.dart';
 import 'package:ehime_navi_app/features/thread/thread_screen.dart';
-import 'package:ehime_navi_app/features/thread/widgets/message_bubble.dart';
 import 'package:ehime_navi_app/features/thread/widgets/unread_dot.dart';
 import 'package:ehime_navi_app/models/event_recurrence.dart';
 import 'package:ehime_navi_app/models/event_schedule.dart';
@@ -26,17 +24,6 @@ import 'package:intl/intl.dart';
 import '../support/fakes.dart';
 import '../support/harness.dart';
 import '../support/listings_harness.dart';
-
-ThreadSummary _thread(String id, String eventId, {DateTime? lastOperator}) =>
-    ThreadSummary(
-      threadId: id,
-      title: '朝市まつり',
-      submissionStatus: ThreadSubmissionStatus.published,
-      eventId: eventId,
-      createdAt: DateTime.utc(2026, 12, 1),
-      lastMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
-      lastOperatorMessageAt: lastOperator ?? DateTime.utc(2026, 12, 1),
-    );
 
 void main() {
   setUpAll(() => initializeDateFormatting('ja_JP'));
@@ -198,115 +185,13 @@ void main() {
     });
   });
 
-  testWidgets('変更の申請: 事前の予約を選べる(変えない なら送らない)', (tester) async {
-    final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [listingEvent('e1', '朝市まつり')];
-    await openMyListings(tester, repo);
-
-    await tester.tap(find.text(ListingTile.contactLabel));
-    await tester.pumpAndSettle();
-    expect(find.text('変えない'), findsOneWidget);
-    await tester.tap(find.text('必要'));
-    await tester.pump();
-    await tester.tap(find.text('送る'));
-    await tester.pumpAndSettle();
-    expect(repo.createdRequests.single.draft.toJson(), {
-      'type': 'change',
-      'changes': {'reservationRequired': true},
-    });
-  });
-
-  testWidgets('変更の申請: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (
-    tester,
-  ) async {
-    final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [listingEvent('e1', '朝市まつり')]
-      ..requestThreadId = 'sub_e1';
-    final threads = FakeThreadRepository(threads: [_thread('sub_e1', 'e1')]);
-    threads.messagesByThread['sub_e1'] = [
-      ThreadMessage(
-        messageId: 'm1',
-        from: ThreadMessageFrom.applicant,
-        kind: ThreadMessageKind.request,
-        body: '変更の申請:\nイベント名: 朝市まつり2027',
-        createdAt: DateTime.utc(2026, 12, 10),
-        mine: true,
-      ),
-    ];
-    await openMyListings(tester, repo, threads: threads);
-
-    await tester.tap(find.text(ListingTile.contactLabel));
-    await tester.pumpAndSettle();
-    expect(find.text('送った連絡'), findsNothing, reason: '履歴はスレッドに移した');
-    expect(
-      find.text(ListingRequestSheet.title),
-      findsNWidgets(2),
-      reason: '見出し + 一覧のボタン',
-    );
-    expect(find.text(ListingRequestSheet.consultNote), findsOneWidget);
-    expect(find.text('相談'), findsNothing, reason: '相談はスレッドから送る');
-    expect(find.widgetWithText(TextFormField, '相談の内容'), findsNothing);
-
-    await tester.tap(find.text('送る'));
-    await tester.pumpAndSettle();
-    expect(find.text('変更する項目を1つ以上入力してください'), findsOneWidget);
-    expect(repo.createdRequests, isEmpty);
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'イベント名'),
-      '朝市まつり2027',
-    );
-    await tester.tap(find.text('〜3,000円'));
-    await tester.tap(find.text('送る'));
-    await tester.pumpAndSettle();
-
-    final sent = repo.createdRequests.single;
-    expect(sent.eventId, 'e1');
-    expect(sent.draft.toJson(), {
-      'type': 'change',
-      'changes': {'title': '朝市まつり2027', 'priceBand': 'upTo3000'},
-    });
-    expect(find.text(ListingRequestSheet.sentMessage), findsOneWidget);
-    expect(find.byType(ListingRequestSheet), findsNothing, reason: 'シートは閉じる');
-    final screen = tester.widget<ThreadScreen>(find.byType(ThreadScreen));
-    expect(screen.threadId, 'sub_e1');
-    expect(find.text(MessageBubble.requestLabel), findsOneWidget);
-  });
-
-  testWidgets('変更の申請: 応答に threadId が無ければ案内だけ出す', (tester) async {
-    final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [listingEvent('e1', '朝市まつり')];
-    await openMyListings(tester, repo);
-
-    await tester.tap(find.text(ListingTile.contactLabel));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'イベント名'),
-      '朝市まつり2027',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'ひとこと(任意)'),
-      '来年の分です',
-    );
-    await tester.tap(find.text('送る'));
-    await tester.pumpAndSettle();
-
-    expect(repo.createdRequests.single.draft.toJson(), {
-      'type': 'change',
-      'changes': {'title': '朝市まつり2027'},
-      'message': '来年の分です',
-    });
-    expect(find.text(ListingRequestSheet.sentMessage), findsOneWidget);
-    expect(find.byType(ThreadScreen), findsNothing);
-  });
-
   testWidgets('運営とのやりとり: 未読の印を出し、押すとそのイベントのスレッドを開く', (tester) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [listingEvent('e1', '朝市まつり'), listingEvent('e2', '親子工作')];
     final threads = FakeThreadRepository(
       threads: [
-        _thread('sub_e1', 'e1', lastOperator: DateTime.utc(2026, 12, 12)),
-        _thread('sub_e2', 'e2'),
+        listingThread('sub_e1', 'e1', lastOperator: DateTime.utc(2026, 12, 12)),
+        listingThread('sub_e2', 'e2'),
       ],
     );
     threads.messagesByThread['sub_e1'] = [
@@ -346,40 +231,6 @@ void main() {
 
     await tester.tap(find.text(ListingTile.threadLabel));
     await tester.pumpAndSettle();
-    expect(find.text(kThreadNotFoundMessage), findsOneWidget);
-    expect(find.byType(ThreadScreen), findsNothing);
-  });
-
-  testWidgets('変更の申請:「運営とのやりとりを開く」でシートを閉じ、そのイベントのスレッドを開く', (tester) async {
-    final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [listingEvent('e1', '朝市まつり')];
-    final threads = FakeThreadRepository(threads: [_thread('sub_e1', 'e1')]);
-    await openMyListings(tester, repo, threads: threads);
-
-    await tester.tap(find.text(ListingTile.contactLabel));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(ListingRequestSheet.openThreadLabel));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ListingRequestSheet), findsNothing, reason: 'シートは閉じる');
-    expect(
-      tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId,
-      'sub_e1',
-    );
-    expect(repo.createdRequests, isEmpty);
-  });
-
-  testWidgets('変更の申請:「運営とのやりとりを開く」でスレッドが見つからなければ案内を出す', (tester) async {
-    final repo = FakeBusinessRepository(isBusiness: true)
-      ..listings = [listingEvent('e1', '朝市まつり')];
-    await openMyListings(tester, repo);
-
-    await tester.tap(find.text(ListingTile.contactLabel));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(ListingRequestSheet.openThreadLabel));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ListingRequestSheet), findsNothing);
     expect(find.text(kThreadNotFoundMessage), findsOneWidget);
     expect(find.byType(ThreadScreen), findsNothing);
   });

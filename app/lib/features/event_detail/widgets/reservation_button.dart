@@ -7,7 +7,8 @@ import '../event_detail_providers.dart';
 import '../reservation_sheet.dart';
 import '../reservation_window.dart';
 
-/// 「予約する」ボタンと、予約できない理由・予約済みの日付の表示。
+/// 「予定に入れる」ボタン(自分のスケジュールに入れる。主催者への申し込みではない)と、
+/// 入れられない理由・予定に入れた日付の表示。
 class ReservationButton extends ConsumerWidget {
   const ReservationButton({super.key, required this.event, required this.via});
 
@@ -24,7 +25,7 @@ class ReservationButton extends ConsumerWidget {
     );
     if (reserved == true) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('予約しました。スケジュールに追加されました')),
+        const SnackBar(content: Text('予定に入れました。スケジュールに追加されました')),
       );
     }
   }
@@ -45,7 +46,7 @@ class ReservationButton extends ConsumerWidget {
               ? () => _reserve(context, window)
               : null,
           icon: const Icon(Icons.event_available_outlined),
-          label: const Text('予約する'),
+          label: const Text('予定に入れる'),
         ),
         if (!window.isAvailable)
           Padding(
@@ -60,7 +61,7 @@ class ReservationButton extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '予約済み(${formatDateJa(r.reservedDate)})',
+              '予定に入れています(${formatDateJa(r.reservedDate)})',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.primary,

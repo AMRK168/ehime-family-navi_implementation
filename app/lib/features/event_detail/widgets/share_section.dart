@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +12,7 @@ import '../../locked/instagram/instagram_caption.dart';
 import '../../locked/instagram/instagram_launcher.dart';
 import '../../locked/instagram/instagram_post_sheet.dart';
 import '../event_detail_providers.dart';
+import 'external_launcher.dart';
 
 /// イベントの共有。見ているイベントのページへのリンクを、LINEで送れる。
 ///
@@ -92,12 +92,12 @@ class _ShareSectionState extends ConsumerState<ShareSection> {
     _log('line');
     final messenger = ScaffoldMessenger.of(context);
     // ブラウザのポップアップ制限に掛からないよう、クリック操作の中で直接開く。
-    // Flutter Web では defaultTargetPlatform がブラウザの OS(iPhone / Android)を表す。
-    final mobile =
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.android;
     launchUrl(
-      lineShareUri(url: _link, text: shareTextOf(widget.event), mobile: mobile),
+      lineShareUri(
+        url: _link,
+        text: shareTextOf(widget.event),
+        mobile: ExternalLauncher.isMobileDevice,
+      ),
       mode: LaunchMode.externalApplication,
     ).then((opened) {
       if (!opened) {

@@ -2,48 +2,11 @@ import 'package:ehime_navi_app/features/common/widgets/event_card.dart';
 import 'package:ehime_navi_app/features/event_detail/widgets/share_section.dart';
 import 'package:ehime_navi_app/models/event.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../support/harness.dart';
-
-/// url_launcher の呼び出しを記録する。[opens] が false なら「開けなかった」を返す。
-List<String> _mockUrlLauncher({bool opens = true}) {
-  final launched = <String>[];
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/url_launcher'),
-        (call) async {
-          launched.add('${call.method}:${(call.arguments as Map)['url']}');
-          return opens;
-        },
-      );
-  addTearDown(
-    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('plugins.flutter.io/url_launcher'),
-          null,
-        ),
-  );
-  return launched;
-}
-
-List<String> _mockClipboard() {
-  final copied = <String>[];
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied.add((call.arguments as Map)['text'] as String);
-        }
-        return null;
-      });
-  addTearDown(
-    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null),
-  );
-  return copied;
-}
+import '../support/platform_mocks.dart';
 
 const _event = Event(
   eventId: 'evt_share1',
@@ -67,7 +30,7 @@ void main() {
   testWidgets('「LINEで共有」: LINEの共有画面を開く。リンクはこのイベントを指し、event_shared(line)を記録', (
     tester,
   ) async {
-    final launched = _mockUrlLauncher();
+    final launched = mockUrlLauncher();
     final h = await _pump(
       tester,
       const ShareSection(event: _event, via: 'recommend'),
@@ -97,7 +60,7 @@ void main() {
   });
 
   testWidgets('LINEの共有画面を開けなければ案内を出す', (tester) async {
-    _mockUrlLauncher(opens: false);
+    mockUrlLauncher(opens: false);
     await _pump(tester, const ShareSection(event: _event, via: 'direct'));
     await tester.tap(find.text('LINEで共有'));
     await tester.pump();
@@ -108,7 +71,7 @@ void main() {
   testWidgets('「リンクをコピー」: 共有リンクをクリップボードへ。event_shared(copy)を記録', (
     tester,
   ) async {
-    final copied = _mockClipboard();
+    final copied = mockClipboard();
     final h = await _pump(
       tester,
       const ShareSection(event: _event, via: 'direct'),

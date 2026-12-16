@@ -1,6 +1,7 @@
 // 掲載申請フォームの入力検証(画面から切り離した純粋関数)。
 
 import '../../models/event_schedule.dart';
+import '../event_detail/widgets/external_launcher.dart';
 
 /// 必須の文字列。空白だけも不可。
 String? validateRequired(String? value, String label) =>
@@ -16,6 +17,18 @@ String? validatePhone(String? value) {
   final digits = text.replaceAll(RegExp(r'\D'), '').length;
   if (!_phonePattern.hasMatch(text) || digits < 10 || digits > 13) {
     return '電話番号の形式を確認してください(例: 089-123-4567)';
+  }
+  return null;
+}
+
+/// ホームページの URL(任意)。空なら OK。サーバー(`eventFields.ts` の websiteField)と同じく、
+/// http/https でホスト名のある URL だけ(ユーザー名・パスワードつきは不可)。
+String? validateWebsiteUrl(String? value) {
+  final text = (value ?? '').trim();
+  if (text.isEmpty) return null;
+  final uri = ExternalLauncher.parseHttpUrl(text);
+  if (uri == null || uri.userInfo.isNotEmpty) {
+    return 'http:// か https:// で始まるURLを入力してください';
   }
   return null;
 }

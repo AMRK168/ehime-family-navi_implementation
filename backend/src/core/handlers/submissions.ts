@@ -41,6 +41,7 @@ function mailSummary(s: Submission): { subject: string; body: string } {
       `お休み: ${closedLabel(d)}`,
       `料金(1人あたり): ${PRICE_LABELS[d.priceBand]}`,
       `場所: ${d.locationName}`,
+      `ホームページ: ${d.websiteUrl ?? 'なし'}`,
       `説明: ${d.description}`,
       `画像: ${d.imageKey ?? 'なし'}`,
       '',

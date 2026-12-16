@@ -97,7 +97,7 @@ export async function page(c: Ctx): Promise<ApiResponse> {
   if (!event || !isPublished(event)) {
     // 見つからない・非公開なら、アプリのトップへ案内するだけのページ(イベントの中身は出さない)。
     return okHtml(
-      renderSharePage({ webAppUrl, eventId: null, title: SITE_NAME, description: '愛媛県のイベントを探して、予約・掲載できるアプリ', imageUrl: null }),
+      renderSharePage({ webAppUrl, eventId: null, title: SITE_NAME, description: '愛媛県のイベントを探して、予定に入れたり掲載したりできるアプリ', imageUrl: null }),
       404,
     );
   }

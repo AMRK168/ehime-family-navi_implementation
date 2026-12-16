@@ -128,6 +128,11 @@ export async function runThreadChecks(x: ThreadSmokeCtx): Promise<void> {
   check('集計の開始日より前の利用者は数えない(記録は残る)', future.status === 200 && future.json.data.users.total === 0 && future.json.data.excludedBeforeStart > 0 &&
     (await call('GET', '/admin/guests?limit=5', { headers: adm })).json.data.total > 0 && (await call('GET', '/admin/dashboard?start=2026-13-01', { headers: adm })).status === 400);
 
+  section('主催者への連絡の記録');
+  const contactLog = await call('POST', '/logs', { token: u2.token, body: { events: [{ eventType: 'organizer_contact', payload: { eventId: 'evt_sample01', method: 'phone', via: 'recommend' } }, { eventType: 'organizer_contact', payload: { eventId: 'evt_sample01', method: 'website' } }] } });
+  const dash2 = (await call('GET', '/admin/dashboard?days=14', { headers: adm })).json.data;
+  check('organizer_contact(☎ 確認する・ホームページ)を受け付け、ダッシュボードで数える', contactLog.status === 202 && dash2.other.organizerContact.phone >= 1 && dash2.other.organizerContact.website >= 1, dash2?.other);
+
   section('収集の記録(運営)');
   const runs = await call('GET', '/admin/collection-runs?limit=5', { headers: adm });
   check('GET /admin/collection-runs 200 / limit 不正は 400', runs.status === 200 && Array.isArray(runs.json.data) &&

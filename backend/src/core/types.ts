@@ -55,8 +55,10 @@ export interface EventRecord {
   withdrawnAt?: string;
   /** 掲載した事業者が停止・失効している(非公開)。事業者を再開すると外す。 */
   businessSuspended?: boolean;
-  /** phonePublishAllowed=true の掲載のみ存在する。 */
+  /** 掲載: phonePublishAllowed=true のときだけ。AI 収集: 本文に書かれた問い合わせ先の番号。 */
   contactPhone?: string;
+  /** 掲載した事業者のホームページ(任意)。 */
+  websiteUrl?: string | null;
   /** 市町の識別子(MUNICIPALITIES)。おすすめの「お住まいの市町」判定に使う。収集時は場所または収集元の名前から、承認時は場所から決める。 */
   municipality?: string;
   /** 座標の出どころ。google のものは coordsAt から30日以内しか持てない。manual(運営指定)・gsi は期限なし。 */
@@ -117,6 +119,8 @@ export interface EventDraft {
   openDates: string[];
   /** 事前の予約が必要か(旧い申請画面の申請は null)。 */
   reservationRequired: boolean | null;
+  /** 事業者のホームページ(任意。http/https)。 */
+  websiteUrl?: string | null;
 }
 
 export type SubmissionStatus = 'received' | 'approved' | 'rejected' | 'published';
@@ -201,6 +205,8 @@ export interface ListingChanges {
   priceBand?: PriceBand;
   hoursNote?: string | null;
   reservationRequired?: boolean;
+  /** null で消す。 */
+  websiteUrl?: string | null;
   startDate?: string;
   endDate?: string;
 }

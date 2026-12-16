@@ -14,6 +14,7 @@ const FIELDS = [
   ['priceBand', '料金'],
   ['hoursNote', '時間の補足'],
   ['reservationRequired', '事前の予約'],
+  ['websiteUrl', 'ホームページ'],
   ['description', '説明'],
 ];
 

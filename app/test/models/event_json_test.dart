@@ -129,6 +129,43 @@ void main() {
     });
   });
 
+  test('ListingChanges: websiteUrl は変えるときだけ送り、clearWebsite なら null を送る', () {
+    expect(const ListingChanges().isEmpty, isTrue);
+    expect(const ListingChanges(websiteUrl: 'https://example.jp').toJson(), {
+      'websiteUrl': 'https://example.jp',
+    });
+    const clear = ListingChanges(websiteUrl: 'https://example.jp', clearWebsite: true);
+    expect(clear.toJson(), {'websiteUrl': null});
+    expect(clear.isEmpty, isFalse);
+  });
+
+  test('Event / EventDraft の websiteUrl', () {
+    final e = Event.fromJson({
+      'eventId': 'e',
+      'title': 't',
+      'source': 'ai_collected',
+      'websiteUrl': 'https://example.jp',
+      'contactPhone': '089-000-0000',
+    });
+    expect(e.websiteUrl, 'https://example.jp');
+    expect(e.contactPhone, '089-000-0000');
+    expect(Event.fromJson(e.toJson()).websiteUrl, 'https://example.jp');
+    expect(Event.fromJson({'eventId': 'e', 'title': 't', 'websiteUrl': null}).websiteUrl, isNull);
+
+    EventDraft draft(String? url) => EventDraft(
+      title: 't',
+      startDate: DateTime(2026, 12, 5),
+      locationName: 'l',
+      description: 'd',
+      priceBand: PriceBand.free,
+      reservationRequired: false,
+      websiteUrl: url,
+    );
+    expect(draft(null).toJson().containsKey('websiteUrl'), isFalse);
+    expect(draft('  ').toJson().containsKey('websiteUrl'), isFalse);
+    expect(draft(' https://example.jp ').withImageKey('k').toJson()['websiteUrl'], 'https://example.jp');
+  });
+
   test('ListingRequest を読み、スレッドの ID(無ければ null)を持つ', () {
     final r = ListingRequest.fromJson({
       'requestId': 'req_1',

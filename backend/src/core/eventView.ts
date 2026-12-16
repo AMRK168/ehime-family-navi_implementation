@@ -18,7 +18,7 @@ export function isPublished(e: EventRecord): boolean {
 
 /**
  * 保存形式 → API出力。imageKey / ownerBusinessId / sourceSiteId は出さない。
- * contactPhone は保存されている場合のみ出す(保存は phonePublishAllowed=true の掲載に限る)。
+ * contactPhone は保存されている場合のみ出す(掲載は phonePublishAllowed=true のとき、AI 収集は本文に書かれた問い合わせ先)。
  * submissionStatus / approvedAt / expiresAt は掲載管理(/my-listings)のみ。
  */
 export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, forOwner = false): Record<string, unknown> {
@@ -53,6 +53,7 @@ export function toEventView(e: EventRecord, c: Pick<Ctx, 'req' | 'deps'>, forOwn
     recurrence: e.recurrence ?? null,
     openDates: e.openDates ?? null,
     reservationRequired: e.reservationRequired ?? null,
+    websiteUrl: e.websiteUrl ?? null,
   };
   if (e.contactPhone) view.contactPhone = e.contactPhone;
   // Google の place_id(規約上、期限なしで保存・利用できる)。アプリの「地図でルートを見る」で目的地を正確に指すのに使う。

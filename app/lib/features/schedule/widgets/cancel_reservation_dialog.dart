@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../models/reservation.dart';
 import '../../common/format/date_format.dart';
 
-/// 予約キャンセルの確認ダイアログ。「キャンセルする」で true を返す。
+/// 予定から外す確認ダイアログ。「外す」で true を返す。
 Future<bool> confirmCancelReservation(
   BuildContext context,
   Reservation reservation,
@@ -11,7 +11,7 @@ Future<bool> confirmCancelReservation(
   final result = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('予約をキャンセルしますか?'),
+      title: const Text('予定から外しますか?'),
       content: Text(
         '${reservation.eventTitle}\n${formatDateJa(reservation.reservedDate)}',
       ),
@@ -22,7 +22,7 @@ Future<bool> confirmCancelReservation(
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('キャンセルする'),
+          child: const Text('外す'),
         ),
       ],
     ),

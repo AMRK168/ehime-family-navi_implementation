@@ -23,6 +23,9 @@ abstract final class AnalyticsEvents {
   static const String altAppLaunch = 'alt_app_launch';
   static const String eventShared = 'event_shared';
 
+  /// 詳細画面から主催者に連絡しようとした(method = phone / website)。
+  static const String organizerContact = 'organizer_contact';
+
   static const Set<String> all = {
     appOpen,
     screenView,
@@ -43,6 +46,7 @@ abstract final class AnalyticsEvents {
     lockedPageView,
     altAppLaunch,
     eventShared,
+    organizerContact,
   };
 }
 

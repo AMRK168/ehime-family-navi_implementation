@@ -35,7 +35,7 @@ export const LOG_EVENT_TYPES = [
   'search_performed', 'reservation_created', 'reservation_cancelled',
   'visit_recorded', 'visit_cancelled', 'schedule_opened',
   'submission_started', 'submission_completed', 'business_linked',
-  'listing_edited', 'attribute_set', 'locked_page_view', 'alt_app_launch', 'event_shared',
+  'listing_edited', 'attribute_set', 'locked_page_view', 'alt_app_launch', 'event_shared', 'organizer_contact',
 ] as const;
 
 export const MAX_LOGS_PER_REQUEST = 50;

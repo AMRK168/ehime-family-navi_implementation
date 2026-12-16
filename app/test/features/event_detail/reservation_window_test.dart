@@ -16,7 +16,7 @@ Event _event({DateTime? start, DateTime? end, DateTime? deadline}) => Event(
 void main() {
   final now = DateTime(2026, 11, 10, 15, 30);
 
-  test('開催日が未定なら予約できない', () {
+  test('開催日が未定なら予定に入れられない', () {
     final w = ReservationWindow.of(_event(), now);
     expect(w.isAvailable, isFalse);
     expect(w.unavailableReason, isNotNull);
@@ -74,7 +74,7 @@ void main() {
     expect(w.isAvailable, isFalse);
   });
 
-  test('終了済みは予約できない', () {
+  test('終了済みは予定に入れられない', () {
     final w = ReservationWindow.of(
       _event(start: DateTime(2026, 10, 1), end: DateTime(2026, 10, 5)),
       now,
@@ -124,7 +124,7 @@ void main() {
       expect(w.isSelectable(DateTime(2026, 11, 16)), isTrue, reason: '月曜');
     });
 
-    test('予約できる開催日が無ければ予約できない', () {
+    test('予定に入れられる開催日が無ければ入れられない', () {
       final w = ReservationWindow.of(
         Event(
           eventId: 'e1',
@@ -137,7 +137,7 @@ void main() {
         now,
       );
       expect(w.isAvailable, isFalse);
-      expect(w.unavailableReason, '予約できる開催日がありません');
+      expect(w.unavailableReason, '予定に入れられる開催日がありません');
       expect(w.isSelectable(DateTime(2026, 11, 10)), isFalse);
     });
   });
@@ -170,7 +170,7 @@ void main() {
     expect(w.isSelectable(DateTime(2026, 11, 28)), isTrue);
   });
 
-  test('開催日の一覧が今日より前だけなら予約できない', () {
+  test('開催日の一覧が今日より前だけなら予定に入れられない', () {
     final w = ReservationWindow.of(
       Event(
         eventId: 'e1',
@@ -184,7 +184,7 @@ void main() {
       now,
     );
     expect(w.isAvailable, isFalse);
-    expect(w.unavailableReason, '予約できる開催日がありません');
+    expect(w.unavailableReason, '予定に入れられる開催日がありません');
   });
 
   test('当日開催の最終日は今日だけ選べる', () {

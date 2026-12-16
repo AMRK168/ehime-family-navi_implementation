@@ -173,6 +173,16 @@ void main() {
     expect(find.textContaining('AIが自動収集'), findsNothing);
     expect(find.text('公式ページを開く'), findsNothing);
     expect(find.text('089-000-0000'), findsOneWidget);
+    // 「予定に入れる」の下に「確認する」(電話)が出る。
+    await tester.scrollUntilVisible(
+      find.text('確認する'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      tester.getTopLeft(find.text('確認する')).dy,
+      greaterThan(tester.getTopLeft(find.text('予定に入れる')).dy),
+    );
   });
 
   testWidgets('ユーザー掲載: 日程・時間・お休み・料金の行。時刻不明の案内は出さない', (tester) async {
@@ -307,23 +317,23 @@ void main() {
     expect(find.text('—'), findsNWidgets(3));
   });
 
-  testWidgets('開催日なしは予約ボタン無効 + 理由', (tester) async {
+  testWidgets('開催日なしは「予定に入れる」ボタン無効 + 理由', (tester) async {
     await _pump(
       tester,
       const Event(eventId: 'e1', title: 't', source: EventSource.userSubmitted),
     );
-    // 一覧は遅延生成のため、予約ボタンが見える位置までスクロールする。
+    // 一覧は遅延生成のため、「予定に入れる」ボタンが見える位置までスクロールする。
     await tester.scrollUntilVisible(
-      find.text('予約する'),
+      find.text('予定に入れる'),
       120,
       scrollable: find.byType(Scrollable).first,
     );
-    final button = find.widgetWithText(FilledButton, '予約する');
+    final button = find.widgetWithText(FilledButton, '予定に入れる');
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
-    expect(find.text('開催日が未定のため、予約できません'), findsOneWidget);
+    expect(find.text('開催日が未定のため、予定に入れられません'), findsOneWidget);
   });
 
-  testWidgets('予約済みの日付を表示する', (tester) async {
+  testWidgets('予定に入れた日付を表示する', (tester) async {
     final date = DateTime.now().add(const Duration(days: 3));
     await _pump(
       tester,
@@ -339,11 +349,11 @@ void main() {
       ],
     );
     await tester.scrollUntilVisible(
-      find.textContaining('予約済み('),
+      find.textContaining('予定に入れています('),
       120,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.textContaining('予約済み('), findsOneWidget);
+    expect(find.textContaining('予定に入れています('), findsOneWidget);
   });
 
   testWidgets('行ってきた: 記録 → ✓表示 → 再タップで取消', (tester) async {
