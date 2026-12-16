@@ -181,24 +181,42 @@ export async function dashboard(c: Ctx): Promise<ApiResponse> {
 }
 
 /**
- * 利用者(匿名のゲスト = ブラウザ)の一覧。新しい順。「誰がいたか」だけを返す。
- * 個人ごとの属性・予約・来訪・操作は返さない(行動はダッシュボードで全体の数としてだけ見る。2026-12-15 の決定)。
+ * 利用者(匿名のゲスト = ブラウザ)の一覧。新しい順。
+ * 利用者ごとに、属性の要約・予定に入れている数・来訪の記録の数を返す(2026-12-16 の決定で戻した)。
+ * 操作のログは返さない。氏名・連絡先はもともと持っていない。
  */
 export async function guests(c: Ctx): Promise<ApiResponse> {
   const limit = c.query.limit === undefined || c.query.limit === '' ? 200 : Number(c.query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw badRequest('limit は1〜1000の整数で指定してください');
   const t = c.deps.tables;
-  const [all, businesses] = await Promise.all([t.guests.scan(), t.businesses.scan()]);
+  const [all, attributes, reservations, visits, businesses] = await Promise.all([
+    t.guests.scan(), t.attributes.scan(), t.reservations.scan(), t.visits.scan(), t.businesses.scan(),
+  ]);
+  const attrBy = new Map(attributes.map((a) => [a.userId, a]));
   const memberOf = new Map<string, string>();
   for (const b of businesses) for (const u of b.memberUserIds) memberOf.set(u, b.businessId);
+  const activeRsv = countBy(reservations.filter((r) => r.status === 'active'), (r) => r.userId);
+  const visitCount = countBy(visits, (v) => v.userId);
   const sorted = all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return ok({
     total: sorted.length,
-    items: sorted.slice(0, limit).map((g) => ({
-      userId: g.userId,
-      createdAt: g.createdAt,
-      lastSeenAt: g.lastSeenAt,
-      businessId: memberOf.get(g.userId) ?? null,
-    })),
+    items: sorted.slice(0, limit).map((g) => {
+      const a = attrBy.get(g.userId);
+      return {
+        userId: g.userId,
+        createdAt: g.createdAt,
+        lastSeenAt: g.lastSeenAt,
+        businessId: memberOf.get(g.userId) ?? null,
+        attributes: a ? {
+          ageBand: a.ageBand ?? null,
+          municipality: a.municipality ?? null,
+          children: hasChildren(a),
+          childAgeBands: a.familyComposition?.childAgeBands ?? [],
+          interests: a.interestCategories ?? [],
+        } : null,
+        reservations: activeRsv[g.userId] ?? 0,
+        visits: visitCount[g.userId] ?? 0,
+      };
+    }),
   });
 }

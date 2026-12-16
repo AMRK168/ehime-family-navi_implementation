@@ -315,6 +315,14 @@ const rank1 = sampleRank(rec1, 'evt_sample06');
 check('興味カテゴリ(food)を設定するとカテゴリ一致のイベントが上位に来る', rank1 >= 0 && rank1 < rank0, { rank0, rank1 });
 const attrFile = await readTable('attributes');
 check('属性データに電話番号・申請内容が混ざらない', !attrFile.includes(PRIVATE_PHONE) && !attrFile.includes(PUBLIC_PHONE) && !attrFile.includes(RUN));
+if (ADMIN_KEY) {
+  const me = ((await call('GET', '/admin/guests?limit=1000', { headers: adm })).json.data?.items as Json[] | undefined)?.find((g) => g.userId === u1.userId);
+  const ok1 = !!me && me.attributes?.ageBand === '30s' && me.attributes.municipality === 'matsuyama' && me.attributes.children === 'with' &&
+    me.attributes.childAgeBands.join() === '0-3,7-12' && me.attributes.interests.join() === 'food,nature';
+  // 外した予定は数えない(u1 は1件外して1件入れ直している)
+  const activeOwn = ((await call('GET', '/reservations', { token: u1.token })).json.data as Json[]).length;
+  check('GET /admin/guests: 属性の要約が出る・予定は外したものを数えない', ok1 && me.reservations === activeOwn && activeOwn >= 1, me);
+}
 
 section('行動ログ');
 const logEv = { eventType: 'event_view', payload: {} };
