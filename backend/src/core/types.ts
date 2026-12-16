@@ -55,8 +55,12 @@ export interface EventRecord {
   withdrawnAt?: string;
   /** 掲載した事業者が停止・失効している(非公開)。事業者を再開すると外す。 */
   businessSuspended?: boolean;
-  /** 掲載: phonePublishAllowed=true のときだけ。AI 収集: 本文に書かれた問い合わせ先の番号。 */
+  /** 掲載: phonePublishAllowed=true のときだけ。AI 収集: 一覧の本文か詳細ページに書かれた問い合わせ先の番号。 */
   contactPhone?: string;
+  /** AI 収集: 問い合わせ先の電話を詳細ページで探した日時(見つからなくても入れる。毎回取りに行かないため)。 */
+  detailCheckedAt?: string;
+  /** AI 収集: 同じ催しの別のイベント(eventId)の重複として非公開にした。 */
+  duplicateOf?: string;
   /** 掲載した事業者のホームページ(任意)。 */
   websiteUrl?: string | null;
   /** 市町の識別子(MUNICIPALITIES)。おすすめの「お住まいの市町」判定に使う。収集時は場所または収集元の名前から、承認時は場所から決める。 */
@@ -274,6 +278,10 @@ export interface SiteResult {
   rejected?: number;
   eventsAdded?: number;
   eventsUpdated?: number;
+  /** 同じ催しの重複として非公開にした件数。 */
+  duplicatesHidden?: number;
+  /** 問い合わせ先の電話を探しに詳細ページを取得した件数と、番号が見つかった件数。 */
+  detailPages?: { fetched: number; phones: number };
   reason?: string;
 }
 

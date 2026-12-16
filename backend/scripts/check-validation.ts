@@ -17,7 +17,7 @@ import { pickMatchingCoordinate } from '../src/collector/geocode.js';
 import { htmlToText, MAX_TEXT_CHARS } from '../src/collector/htmlToText.js';
 import { isPathAllowed, parseRobots } from '../src/collector/robots.js';
 import type { CollectServices } from '../src/collector/services.js';
-import { dedupeKey, validateAll, validateExtracted } from '../src/collector/validate.js';
+import { dedupeKey, sameEventTitle, validateAll, validateExtracted } from '../src/collector/validate.js';
 import { createPageFetcher } from '../src/collector/fetchPage.js';
 import { isOpenDay, nextOpenDay, parseClosedDates, parseHours } from '../src/core/schedule.js';
 import { normalizeLegacyDraft } from '../src/core/handlers/admin.js';
@@ -26,7 +26,8 @@ import { expandOpenDates, parseRecurrence, recurrenceLabel, requireOpenDates } f
 import type { EventDraft } from '../src/core/types.js';
 import { runApproveGeocodeChecks } from './approveGeocodeChecks.js';
 import { sanitizePayload } from '../src/core/sanitize.js';
-import type { SourceSite } from '../src/core/types.js';
+import type { EventRecord, SourceSite } from '../src/core/types.js';
+import { phoneDigitsIn, pickInquiryPhone } from '../src/collector/detailPhone.js';
 
 const TODAY = '2026-11-09';
 const base = { isEvent: true, eventType: 'festival', title: '秋まつり', startDate: '2026-11-20', endDate: '2026-11-21', locationName: '松山城', description: '家族で楽しむ秋のお祭り', confidence: 0.9 };
@@ -377,6 +378,126 @@ await check('runCollection: 許諾なしは実行せず失敗 / iCalは直接保
     assert.equal((await tables.sourceSites.get('s22'))?.lastResult?.status, 'skipped_unchanged');
     assert.equal((await tables.events.scan())[0]?.createdAt, event?.createdAt);
     assert.equal((await tables.collectionRuns.scan()).length, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('詳細ページの電話: 問合先・申込先の番号を選び、代表・FAX・一覧のページにもある番号・裸の番号は使わない', () => {
+  // 実際の宇和島市・西条市・今治市・鬼北町の詳細ページの形(2026-12-16)
+  const uwajima = '問合先\n吉田三間商工会 三間支所 0895-58-2256\nこのページについて\n〒798-8601 愛媛県宇和島市曙町1番地\nTel:0895-24-1111(代表)';
+  assert.equal(pickInquiryPhone(uwajima), '0895-58-2256');
+  const saijo = 'このページに関するお問い合わせ\n観光振興係\n〒793-8601愛媛県西条市明屋敷164番地 西条市庁舎新館2階\nTel:0897-52-1690\nFax:0897-52-1200\n西条市役所\nTel:0897-56-5151(代表)Fax:0897-52-1200';
+  assert.equal(pickInquiryPhone(saijo), '0897-52-1690');
+  assert.equal(pickInquiryPhone('お問い合わせ\n七福タオル本社\n0898-36-6020(受付時間 9:00〜17:00)'), '0898-36-6020');
+  assert.equal(pickInquiryPhone('問合先\nさくらサーカスキャンディ愛媛公演事務局\n050-1793-6363'), '050-1793-6363');
+  // 一覧のページにもある番号(サイト共通)は使わない
+  const kihoku = '企画振興課\n〒798-1395愛媛県北宇和郡鬼北町大字近永800番地1\nTel:0895-45-1111\nFax:0895-45-1119\n電話番号:0895-49-6800(ピカラ光電話)';
+  const listPhones = phoneDigitsIn('Tel:0895-45-1111 電話番号:0895-49-6800 Fax番号:0895-45-1119');
+  assert.equal(pickInquiryPhone(kihoku, listPhones), null);
+  assert.equal(pickInquiryPhone('Fax:0895-45-1119'), null);
+  assert.equal(pickInquiryPhone('Tel/Fax:0895-58-1133'), '0895-58-1133');
+  assert.equal(pickInquiryPhone('Tel:0895-24-1111(代表)'), null);
+  assert.equal(pickInquiryPhone('参加者 0895-11-2222 名'), null, '見出しも Tel も無い番号を使ってしまった');
+  assert.equal(pickInquiryPhone('問合せ 電話 089-948-66'), null, '桁の足りない番号を使ってしまった');
+});
+
+await check('同じ催しの名前: 揃えて同じか、一方が他方を含む(5文字以上)', () => {
+  assert.ok(sameEventTitle('第9回えひめ宇和島みかんフェア', 'あ・ら・伊達な道の駅（宮城県大崎市）『第9回えひめ宇和島みかんフェア』'));
+  assert.ok(sameEventTitle('ピップスおはなし会', '【図書館】ピップスおはなし会'));
+  assert.ok(sameEventTitle('イルミネーション開催のご案内', 'イルミネーション開催'));
+  assert.ok(sameEventTitle('アエレールきほく「広見中学校文化祭移動展」', '広見中学校文化祭移動展'));
+  assert.ok(!sameEventTitle('お茶会', '秋のお茶会と音楽会'), '短い名前で別の催しをまとめてしまった');
+  assert.ok(!sameEventTitle('秋まつり', '冬まつり'));
+});
+
+await check('runCollection: 同じサイトの同じ催し(開始日・名前の揺れ)は1件に更新し、古い重複は非公開に / 詳細ページの問合先の電話を付ける', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-dup-'));
+  try {
+    const tables = createLocalTables(dir);
+    const site: SourceSite = {
+      siteId: 'sd', name: '宇和島市 イベントカレンダー', url: 'https://example.jp/cal', fetchType: 'html', permissionType: 'public', permissionNote: '',
+      enabled: true, lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: '2026-11-01T00:00:00Z',
+    };
+    await tables.sourceSites.put(site);
+    const old = (eventId: string, title: string, startDate: string, endDate: string, updatedAt: string): EventRecord => ({
+      eventId, title, description: null, locationName: null, latitude: null, longitude: null, startDate, endDate, category: 'other',
+      imageKey: null, imageUrl: null, source: 'ai_collected', sourceSiteId: 'sd', sourceUrl: 'https://example.jp/cal', displayDeadline: endDate,
+      completeness: 'partial', missingFields: [], createdAt: updatedAt, updatedAt,
+    });
+    // 以前の収集で、開催中の展示の開始日が「その日」になって2件できていた
+    await tables.events.put(old('evt_a', 'キャンディサーカス愛媛公演', '2026-12-09', '2027-02-21', '2026-12-08T00:00:00Z'));
+    await tables.events.put(old('evt_b', 'キャンディサーカス愛媛公演', '2026-12-12', '2027-02-21', '2026-12-11T00:00:00Z'));
+    await tables.events.put(old('evt_c', '冬の花火', '2026-11-22', '2026-11-22', '2026-12-01T00:00:00Z'));
+    await tables.events.put({ ...old('evt_other', 'キャンディサーカス愛媛公演', '2026-12-12', '2027-02-21', '2026-12-11T00:00:00Z'), sourceSiteId: 'zz' });
+    const list = '本文\nキャンディサーカス愛媛公演 [https://example.jp/circus.html]\n2026年11月28日から2027年2月21日\nイルミネーション [https://example.jp/illumi.html]\nTel:0895-24-1111(代表)';
+    const pages: Record<string, string> = {
+      'https://example.jp/cal': `<p>${list.replace(/\n/g, '</p><p>')}</p>`,
+      'https://example.jp/circus.html': '<p>問合先</p><p>さくらサーカスキャンディ愛媛公演事務局</p><p>050-1793-6363</p><p>Tel:0895-24-1111(代表)</p>',
+      'https://example.jp/illumi.html': '<p>このページについて</p><p>Tel:0895-24-1111(代表)</p>',
+    };
+    const fetched: string[] = [];
+    const ev = (title: string, startDate: string, endDate: string, url: string) =>
+      ({ isEvent: true, eventType: 'other', title, startDate, endDate, locationName: '', description: '', confidence: 0.9, sourceDetailUrl: url, contactPhone: '' });
+    const services: CollectServices = {
+      fetchPage: async (url) => {
+        fetched.push(url);
+        return { url, contentType: 'text/html', body: pages[url] ?? '' };
+      },
+      extract: async () => [
+        ev('キャンディサーカス愛媛公演', '2026-11-28', '2027-02-21', 'https://example.jp/circus.html'),
+        // 1日だけの催しは、同じ名前の期間の催しとまとめない
+        ev('冬の花火(打ち上げ)', '2026-11-22', '2026-11-22', 'https://example.jp/illumi.html'),
+      ],
+      geocode: async () => null,
+      geminiCalls: () => 1,
+      now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000,
+      setCallLimit: () => undefined,
+      maxRunMs: 60 * 60 * 1000,
+    };
+    const run = await runCollection(tables, services);
+    assert.deepEqual([run.eventsAdded, run.eventsUpdated], [0, 2]);
+    const byId = new Map((await tables.events.scan()).map((e) => [e.eventId, e]));
+    // 最後に更新した evt_b を更新し、evt_a は evt_b の重複として非公開。別のサイトの同じ名前は触らない
+    assert.equal(byId.get('evt_b')?.startDate, '2026-11-28');
+    assert.equal(byId.get('evt_a')?.duplicateOf, 'evt_b');
+    assert.equal(byId.get('evt_other')?.duplicateOf, undefined);
+    assert.equal(byId.get('evt_c')?.duplicateOf, undefined);
+    assert.equal(byId.get('evt_b')?.contactPhone, '050-1793-6363');
+    assert.ok(byId.get('evt_b')?.detailCheckedAt);
+    assert.equal(byId.get('evt_c')?.contactPhone, undefined, '代表番号を付けてしまった');
+    assert.equal((await tables.sourceSites.get('sd'))?.lastResult?.duplicatesHidden, 1);
+    assert.deepEqual((await tables.sourceSites.get('sd'))?.lastResult?.detailPages, { fetched: 2, phones: 1 });
+
+    // 公開の一覧から重複が消える
+    const rt = await createLocalRuntime({ LOCAL_DATA_DIR: dir });
+    const session = await rt.auth.issueGuest();
+    const listed = await handle({ method: 'GET', path: '/events', query: { limit: '50' }, headers: {}, userId: session.userId }, rt.deps);
+    const listedBody = (typeof listed.body === 'string' ? JSON.parse(listed.body) : listed.body) as { data: { eventId: string }[] };
+    const ids = listedBody.data.map((e) => e.eventId);
+    assert.ok(ids.includes('evt_b') && !ids.includes('evt_a'), `重複が一覧に出ている: ${ids.join()}`);
+
+    // 14日以内は詳細ページを取り直さず、前回の番号を使う
+    fetched.length = 0;
+    await tables.sourceSites.put({ ...(await tables.sourceSites.get('sd'))!, lastContentHash: null, lastCollectedAt: null });
+    await runCollection(tables, services);
+    assert.deepEqual(fetched, ['https://example.jp/cal']);
+    assert.equal((await tables.events.get('evt_b'))?.contactPhone, '050-1793-6363');
+
+    // 一覧が前回と同じ(AI を呼ばない)でも、14日を過ぎたイベントは詳細ページで電話を確かめ直す
+    fetched.length = 0;
+    let extractCalls = 0;
+    const evtB = (await tables.events.get('evt_b'))!;
+    const { contactPhone: _drop, ...noPhone } = evtB;
+    await tables.events.put({ ...noPhone, detailCheckedAt: '2026-10-01T00:00:00Z' });
+    await tables.sourceSites.put({ ...(await tables.sourceSites.get('sd'))!, lastCollectedAt: null });
+    const run3 = await runCollection(tables, { ...services, extract: async () => { extractCalls++; return []; } });
+    assert.equal(extractCalls, 0);
+    assert.equal((await tables.sourceSites.get('sd'))?.lastResult?.status, 'skipped_unchanged');
+    assert.deepEqual(fetched, ['https://example.jp/cal', 'https://example.jp/circus.html']);
+    assert.equal((await tables.events.get('evt_b'))?.contactPhone, '050-1793-6363');
+    assert.equal(run3.eventsUpdated, 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

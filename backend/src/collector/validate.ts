@@ -141,9 +141,32 @@ const TITLE_QUOTES = /[「」『』【】〔〕〈〉《》"'“”‘’`]/g;
  * 表示する名前は変えない(比較のときだけ揃える)。
  */
 export function dedupeKey(title: string, startDate: string): string {
+  return `${titleCore(title)}|${startDate}`;
+}
+
+/** 比較用に揃えた名前(dedupeKey と同じ揃え方)。 */
+export function titleCore(title: string): string {
   const t = title.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
-  const core = t.replace(/\([^()]*\)/g, '').replace(TITLE_QUOTES, '').replace(TITLE_NOTICE_SUFFIX, '');
-  return `${core || t}|${startDate}`;
+  const core = t.replace(/\([^()]*\)/g, '').replace(TITLE_QUOTES, '').replace(TITLE_NOTICE_SUFFIX, '').replace(TITLE_NOTICE_TAIL, '');
+  return core || t;
+}
+
+// 「イルミネーション開催のご案内」と「イルミネーション開催」を揃える(実例 2026-12-16)。
+const TITLE_NOTICE_TAIL = /(の)?(開催のご案内|のご案内|開催!?)$/;
+/** 名前の一方が他方を含むとみなす最短の長さ(短すぎる語で別の催しをまとめないため)。 */
+const MIN_CONTAINED_TITLE = 5;
+
+/**
+ * 同じ催しの名前か。揃えた名前が同じか、一方が他方を含む(5文字以上)。
+ * 実例 2026-12-16: 「第9回えひめ宇和島みかんフェア」と「あ・ら・伊達な道の駅(宮城県大崎市)『第9回えひめ宇和島みかんフェア』」、
+ * 「ピップスおはなし会」と「【図書館】ピップスおはなし会」。
+ */
+export function sameEventTitle(a: string, b: string): boolean {
+  const x = titleCore(a);
+  const y = titleCore(b);
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.length >= MIN_CONTAINED_TITLE && long.includes(short);
 }
 
 export interface BatchResult {

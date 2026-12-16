@@ -1,4 +1,4 @@
-import { todayJst } from '../core/dates.js';
+import { jstDateOf, todayJst } from '../core/dates.js';
 import { newId } from '../core/ids.js';
 import type { Tables } from '../core/tables.js';
 import { MUNICIPALITY_NAMES } from '../core/constants.js';
@@ -11,7 +11,10 @@ import { CollectError, errorMessage, QuotaExceededError } from './errors.js';
 import { sweepCoordinates } from './coordinates.js';
 import { sweepBusinesses } from '../core/businessSweep.js';
 import { buildCollectedEvent, EventIndex } from './eventStore.js';
+import { phoneDigitsIn, pickInquiryPhone } from './detailPhone.js';
+import { htmlToText } from './htmlToText.js';
 import { phoneAppearsIn } from '../core/phone.js';
+import type { EventRecord } from '../core/types.js';
 import type { CollectServices } from './services.js';
 import { acquire } from './siteCollector.js';
 import { validateAll, type ValidEvent } from './validate.js';
@@ -55,21 +58,123 @@ function assertRunnable(site: SourceSite): void {
   }
 }
 
-async function collectSite(site: SourceSite, tables: Tables, services: CollectServices, index: EventIndex): Promise<SiteOutcome> {
+/** 詳細ページの電話を探し直すまでの日数。 */
+const DETAIL_RECHECK_DAYS = 14;
+/** 1サイトで詳細ページを取りに行く最大件数(相手のサイトの負荷と実行時間のため)。 */
+const MAX_DETAIL_PAGES_PER_SITE = 15;
+/** 詳細ページを続けて取るときの間隔。 */
+const DETAIL_FETCH_GAP_MS = 1000;
+/** 実行時間の上限のこれだけ手前からは、詳細ページを取りに行かない。 */
+const DETAIL_DEADLINE_MARGIN_MS = 90_000;
+
+/** 詳細ページとして取りに行ってよい URL か。収集元と同じホストで、一覧のページそのものでないこと。 */
+function isDetailUrl(url: string, site: SourceSite): boolean {
+  if (url === site.url) return false;
+  try {
+    return new URL(url).host === new URL(site.url).host;
+  } catch {
+    return false;
+  }
+}
+
+function daysBetween(fromIso: string, to: Date): number {
+  return (to.getTime() - new Date(fromIso).getTime()) / 86_400_000;
+}
+
+interface DetailContext {
+  site: SourceSite;
+  services: CollectServices;
+  /** 一覧のページの番号(サイト共通の代表番号など)。詳細ページで選ばない。 */
+  listPhones: Set<string>;
+  deadlineMs: number;
+  fetched: number;
+  phones: number;
+}
+
+/**
+ * 問い合わせ先の電話。一覧の本文に書かれた番号(Gemini が読んだもの)を先に使う。
+ * 無ければ詳細ページの「問合先」「申込先」の番号を規則で選ぶ(detailPhone.ts)。
+ * 詳細ページは14日に1回だけ見に行き、その間は前回の結果を使う。取得に失敗しても収集は続ける。
+ */
+async function resolveContact(
+  fromList: string | null, sourceUrl: string, listText: string | null, existing: EventRecord | undefined, d: DetailContext, nowDate: Date,
+): Promise<{ contactPhone: string | null; detailCheckedAt?: string }> {
+  if (fromList) return { contactPhone: fromList, detailCheckedAt: existing?.detailCheckedAt };
+  if (listText === null || !isDetailUrl(sourceUrl, d.site)) return { contactPhone: null };
+  const sameUrl = existing?.sourceUrl === sourceUrl;
+  const fresh = sameUrl && existing?.detailCheckedAt !== undefined && daysBetween(existing.detailCheckedAt, nowDate) < DETAIL_RECHECK_DAYS;
+  const keep = { contactPhone: sameUrl ? existing?.contactPhone ?? null : null, detailCheckedAt: sameUrl ? existing?.detailCheckedAt : undefined };
+  if (fresh || d.fetched >= MAX_DETAIL_PAGES_PER_SITE || d.services.now().getTime() > d.deadlineMs) return keep;
+  if (d.fetched > 0) await new Promise((r) => setTimeout(r, DETAIL_FETCH_GAP_MS));
+  d.fetched++;
+  try {
+    const page = await d.services.fetchPage(sourceUrl);
+    const phone = pickInquiryPhone(htmlToText(page.body, page.url), d.listPhones);
+    if (phone) d.phones++;
+    return { contactPhone: phone, detailCheckedAt: d.services.now().toISOString() };
+  } catch (err) {
+    console.warn(`[collect] 詳細ページを取得できませんでした(電話は前回のまま): ${sourceUrl} ${errorMessage(err)}`);
+    return keep;
+  }
+}
+
+/**
+ * 一覧のページが前回と同じで AI を呼ばなかったサイトでも、公開中のイベントの電話を詳細ページで確かめる(14日に1回)。
+ * 一覧の内容が変わるまで電話が付かない、を避けるため。HTTP の取得だけで Gemini は使わない。
+ */
+async function refreshPhones(
+  site: SourceSite, tables: Tables, services: CollectServices, index: EventIndex, listText: string | null, deadlineMs: number, now: Date,
+): Promise<{ fetched: number; phones: number }> {
+  if (listText === null) return { fetched: 0, phones: 0 };
+  const today = todayJst(now);
+  const detail: DetailContext = {
+    site, services, deadlineMs: deadlineMs - DETAIL_DEADLINE_MARGIN_MS, fetched: 0, phones: 0, listPhones: phoneDigitsIn(listText),
+  };
+  for (const e of index.collectedBy(site.siteId)) {
+    if ((jstDateOf(e.endDate) ?? '') < today || !e.sourceUrl) continue;
+    // 一覧の本文から読んだ番号(Gemini)が付いているものは、そのまま。
+    if (e.contactPhone && phoneAppearsIn(e.contactPhone, listText)) continue;
+    const before = detail.fetched;
+    const contact = await resolveContact(null, e.sourceUrl, listText, e, detail, now);
+    if (detail.fetched === before || contact.detailCheckedAt === e.detailCheckedAt) continue;
+    const record: EventRecord = { ...e, detailCheckedAt: contact.detailCheckedAt };
+    if (contact.contactPhone) record.contactPhone = contact.contactPhone;
+    else delete record.contactPhone;
+    try {
+      await tables.events.put(record);
+    } catch (err) {
+      throw new CollectError('save', `イベントの保存に失敗: ${errorMessage(err)}`);
+    }
+    index.set(record);
+  }
+  return { fetched: detail.fetched, phones: detail.phones };
+}
+
+async function collectSite(site: SourceSite, tables: Tables, services: CollectServices, index: EventIndex, deadlineMs: number): Promise<SiteOutcome> {
   assertRunnable(site);
   const now = services.now();
   const acquired = await acquire(site, services, todayJst(now));
   const at = now.toISOString();
   if (acquired.kind === 'unchanged') {
-    return { hash: acquired.hash, changed: false, valid: 0, result: { status: 'skipped_unchanged', at, eventsAdded: 0, eventsUpdated: 0 } };
+    const detailPages = await refreshPhones(site, tables, services, index, acquired.listText, deadlineMs, now);
+    return {
+      hash: acquired.hash, changed: false, valid: 0,
+      result: { status: 'skipped_unchanged', at, eventsAdded: 0, eventsUpdated: 0, ...(detailPages.fetched > 0 ? { detailPages } : {}) },
+    };
   }
 
   const { accepted, rejected } = validateAll(acquired.candidates, todayJst(now));
   const rejectedCount = acquired.candidates.length - accepted.length;
+  const detail: DetailContext = {
+    site, services, deadlineMs: deadlineMs - DETAIL_DEADLINE_MARGIN_MS, fetched: 0, phones: 0,
+    listPhones: acquired.urlSource === null ? new Set() : phoneDigitsIn(acquired.urlSource),
+  };
   let added = 0;
   let updated = 0;
+  let duplicatesHidden = 0;
   for (const valid of accepted) {
-    const existing = index.find(valid.title, valid.startDate);
+    const match = index.match({ siteId: site.siteId, title: valid.title, startDate: valid.startDate, endDate: valid.endDate });
+    const existing = match?.primary;
     // 運営承認済みのユーザー掲載は、収集で上書きしない。
     if (existing && existing.source !== 'ai_collected') continue;
 
@@ -94,11 +199,14 @@ async function collectSite(site: SourceSite, tables: Tables, services: CollectSe
       coordsTriedAt = at;
     }
 
+    const sourceUrl = resolveSourceUrl(valid, site, acquired.urlSource);
+    const contact = await resolveContact(resolvePhone(valid, acquired.urlSource), sourceUrl, acquired.urlSource, existing, detail, now);
     const record = buildCollectedEvent({
       site,
       valid,
-      sourceUrl: resolveSourceUrl(valid, site, acquired.urlSource),
-      contactPhone: resolvePhone(valid, acquired.urlSource),
+      sourceUrl,
+      contactPhone: contact.contactPhone,
+      detailCheckedAt: contact.detailCheckedAt,
       coords,
       coordsTriedAt,
       existing,
@@ -106,6 +214,13 @@ async function collectSite(site: SourceSite, tables: Tables, services: CollectSe
     });
     try {
       await tables.events.put(record);
+      // 同じ催しの古いイベントは消さずに非公開にする(予定に入れた人の記録を残すため)。
+      for (const dup of match?.others ?? []) {
+        const hidden = { ...dup, duplicateOf: record.eventId, updatedAt: at };
+        await tables.events.put(hidden);
+        index.set(hidden);
+        duplicatesHidden++;
+      }
     } catch (err) {
       throw new CollectError('save', `イベントの保存に失敗: ${errorMessage(err)}`);
     }
@@ -124,6 +239,8 @@ async function collectSite(site: SourceSite, tables: Tables, services: CollectSe
       rejected: rejectedCount,
       eventsAdded: added,
       eventsUpdated: updated,
+      ...(duplicatesHidden > 0 ? { duplicatesHidden } : {}),
+      ...(detail.fetched > 0 ? { detailPages: { fetched: detail.fetched, phones: detail.phones } } : {}),
       ...(rejected.length > 0 ? { reason: summarizeRejections(rejected) } : {}),
     },
   };
@@ -200,7 +317,7 @@ export async function runCollection(tables: Tables, services: CollectServices): 
         continue;
       }
       try {
-        const { result, hash, changed, valid } = await collectSite(site, tables, services, index);
+        const { result, hash, changed, valid } = await collectSite(site, tables, services, index, startMs + services.maxRunMs);
         rateStreak = 0;
         await tables.sourceSites.put({
           ...site,

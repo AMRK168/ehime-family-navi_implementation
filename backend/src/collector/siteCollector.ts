@@ -6,7 +6,8 @@ import { htmlToText } from './htmlToText.js';
 import type { CollectServices } from './services.js';
 
 export type Acquired =
-  | { kind: 'unchanged'; hash: string }
+  /** listText: 一覧の本文(詳細ページで電話を探すときに使う)。iCal は null。 */
+  | { kind: 'unchanged'; hash: string; listText: string | null }
   | {
       kind: 'candidates';
       hash: string;
@@ -33,7 +34,7 @@ export async function acquire(site: SourceSite, services: CollectServices, today
       const { events } = parseIcal(page.body);
       const json = JSON.stringify(events);
       const hash = sha256(json);
-      if (hash === site.lastContentHash) return { kind: 'unchanged', hash };
+      if (hash === site.lastContentHash) return { kind: 'unchanged', hash, listText: null };
       return { kind: 'candidates', hash, candidates: events, urlSource: null };
     }
     if (kind === 'unknown') throw new CollectError('parse', 'フィード形式(iCal / RSS / Atom)を判定できません');
@@ -46,7 +47,7 @@ export async function acquire(site: SourceSite, services: CollectServices, today
   if (text === '') throw new CollectError('parse', 'ページから本文を取り出せませんでした');
 
   const hash = sha256(text);
-  if (hash === site.lastContentHash) return { kind: 'unchanged', hash };
+  if (hash === site.lastContentHash) return { kind: 'unchanged', hash, listText: text };
   const candidates = await services.extract(text, { today, siteName: site.name });
   return { kind: 'candidates', hash, candidates, urlSource: text };
 }

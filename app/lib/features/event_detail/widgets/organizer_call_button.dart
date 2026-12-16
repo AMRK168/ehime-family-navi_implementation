@@ -18,7 +18,7 @@ class OrganizerCallButton extends ConsumerWidget {
 
   static const String label = '確認する';
 
-  static const String aiPhoneNote = '電話番号はAIが出典のページから読み取りました。出典のページでもご確認ください';
+  static const String aiPhoneNote = '電話番号は出典のページから自動で読み取りました。出典のページでもご確認ください';
 
   /// このイベントに出すか(電話番号があるとき)。
   static bool isShownFor(Event event) =>
