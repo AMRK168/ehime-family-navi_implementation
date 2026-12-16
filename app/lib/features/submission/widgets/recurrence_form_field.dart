@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../models/event_recurrence.dart';
 import '../../../models/event_schedule.dart';
 import '../../common/format/recurrence_format.dart';
+import '../../common/widgets/choice_buttons.dart';
 import '../recurrence_draft.dart';
 import 'controlled_form_field.dart';
 import 'date_chips_editor.dart';
@@ -49,7 +50,8 @@ class RecurrenceFormField extends ControlledFormField<RecurrenceDraft> {
              onChanged(next);
            }
 
-           final usesWeekdays = draft.type == RecurrenceType.weekly ||
+           final usesWeekdays =
+               draft.type == RecurrenceType.weekly ||
                draft.type == RecurrenceType.biweekly ||
                draft.type == RecurrenceType.monthly;
            final draftError = draft.validate();
@@ -59,64 +61,51 @@ class RecurrenceFormField extends ControlledFormField<RecurrenceDraft> {
              children: [
                Text('開催日の決め方', style: theme.textTheme.titleMedium),
                const SizedBox(height: 8),
-               Wrap(
-                 spacing: 8,
-                 runSpacing: 4,
-                 children: [
+               ChoiceButtons<RecurrenceType>(
+                 options: [
                    for (final entry in kRecurrenceTypeLabels.entries)
-                     ChoiceChip(
-                       label: Text(entry.value),
-                       selected: draft.type == entry.key,
-                       onSelected: enabled
-                           ? (_) => change(draft.copyWith(type: entry.key))
-                           : null,
-                     ),
+                     (entry.key, entry.value),
                  ],
+                 isSelected: (t) => draft.type == t,
+                 onPressed: enabled
+                     ? (t) => change(draft.copyWith(type: t))
+                     : null,
                ),
                if (draft.type == RecurrenceType.monthly) ...[
                  const SizedBox(height: 8),
-                 Wrap(
-                   spacing: 6,
-                   runSpacing: 4,
-                   children: [
-                     for (var w = 1; w <= 5; w++)
-                       FilterChip(
-                         label: Text('第$w'),
-                         selected: draft.weeks.contains(w),
-                         onSelected: enabled
-                             ? (on) => change(
-                                 draft.copyWith(
-                                   weeks: on
-                                       ? {...draft.weeks, w}
-                                       : ({...draft.weeks}..remove(w)),
-                                 ),
-                               )
-                             : null,
-                       ),
-                   ],
+                 ChoiceButtons<int>(
+                   compact: true,
+                   options: [for (var w = 1; w <= 5; w++) (w, '第$w')],
+                   isSelected: draft.weeks.contains,
+                   onPressed: enabled
+                       ? (w) => change(
+                           draft.copyWith(
+                             weeks: draft.weeks.contains(w)
+                                 ? ({...draft.weeks}..remove(w))
+                                 : {...draft.weeks, w},
+                           ),
+                         )
+                       : null,
                  ),
                ],
                if (usesWeekdays) ...[
                  const SizedBox(height: 8),
-                 Wrap(
-                   spacing: 6,
-                   runSpacing: 4,
-                   children: [
+                 ChoiceButtons<String>(
+                   compact: true,
+                   options: [
                      for (final key in EventHours.displayOrder)
-                       FilterChip(
-                         label: Text(EventHours.weekdayLabels[key]!),
-                         selected: draft.weekdays.contains(key),
-                         onSelected: enabled
-                             ? (on) => change(
-                                 draft.copyWith(
-                                   weekdays: on
-                                       ? {...draft.weekdays, key}
-                                       : ({...draft.weekdays}..remove(key)),
-                                 ),
-                               )
-                             : null,
-                       ),
+                       (key, EventHours.weekdayLabels[key]!),
                    ],
+                   isSelected: draft.weekdays.contains,
+                   onPressed: enabled
+                       ? (key) => change(
+                           draft.copyWith(
+                             weekdays: draft.weekdays.contains(key)
+                                 ? ({...draft.weekdays}..remove(key))
+                                 : {...draft.weekdays, key},
+                           ),
+                         )
+                       : null,
                  ),
                ],
                if (draft.type == RecurrenceType.biweekly)
@@ -143,11 +132,17 @@ class RecurrenceFormField extends ControlledFormField<RecurrenceDraft> {
                if (preview != null && draftError == null) ...[
                  const SizedBox(height: 8),
                  if (preview.isNotEmpty)
-                   Text(openDatesPreview(preview), style: theme.textTheme.bodyMedium)
+                   Text(
+                     openDatesPreview(preview),
+                     style: theme.textTheme.bodyMedium,
+                   )
                  else if (noOpenDays)
                    Text(kNoOpenDaysMessage, style: errorStyle)
                  else
-                   Text('開催日: なし(残りはすべてお休みの日です)', style: theme.textTheme.bodyMedium),
+                   Text(
+                     '開催日: なし(残りはすべてお休みの日です)',
+                     style: theme.textTheme.bodyMedium,
+                   ),
                ],
                // 開催日が無いことは上の行でいつも最新の入力から出す(検証の結果は、ほかの項目の変更で古くなるため出さない)。
                if (error != null && error != kNoOpenDaysMessage)

@@ -1,3 +1,4 @@
+import 'package:ehime_navi_app/features/common/widgets/choice_buttons.dart';
 import 'package:ehime_navi_app/app/main_navigation_providers.dart';
 import 'package:ehime_navi_app/core/api/api_error.dart';
 import 'package:ehime_navi_app/core/session/business_providers.dart';
@@ -55,7 +56,11 @@ void main() {
     expect(find.text('掲載終了'), findsOneWidget);
     expect(find.text('取り下げ'), findsNWidgets(3), reason: '状態1つ + 掲載中2件のボタン');
     expect(find.text('あと5日で掲載が終わります'), findsOneWidget);
-    expect(find.textContaining('で掲載が終わります'), findsOneWidget, reason: '60日先は出さない');
+    expect(
+      find.textContaining('で掲載が終わります'),
+      findsOneWidget,
+      reason: '60日先は出さない',
+    );
     // 掲載中の2件だけ日程の変更・取り下げができる。再申請は終わりが近い・終わった・取り下げた3件。
     expect(find.text('日程・お休みを変更'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '取り下げ'), findsNWidgets(2));
@@ -88,10 +93,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('事業者の権限がありません'), findsOneWidget);
-    expect(h.container.read(mainTabsProvider), isNot(contains(MainTab.listings)));
+    expect(
+      h.container.read(mainTabsProvider),
+      isNot(contains(MainTab.listings)),
+    );
   });
 
-  testWidgets('日程の変更: お休みの日を足すと closedDates だけ送り、listing_edited を記録', (tester) async {
+  testWidgets('日程の変更: お休みの日を足すと closedDates だけ送り、listing_edited を記録', (
+    tester,
+  ) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [listingEvent('e1', '朝市まつり')];
     final h = await openMyListings(tester, repo);
@@ -140,7 +150,9 @@ void main() {
     expect(find.byType(ScheduleEditSheet), findsOneWidget, reason: '失敗したら閉じない');
   });
 
-  testWidgets('隔週の掲載: 一覧に決まりと次回、日程の変更は今の決まりで始まり、変えたら recurrence だけ送る', (tester) async {
+  testWidgets('隔週の掲載: 一覧に決まりと次回、日程の変更は今の決まりで始まり、変えたら recurrence だけ送る', (
+    tester,
+  ) async {
     final start = inDays(3);
     final key = EventHours.weekdayKeyOf(start);
     final day = EventHours.weekdayLabels[key]!;
@@ -158,11 +170,23 @@ void main() {
 
     await tester.tap(find.text('日程・お休みを変更'));
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '隔週')).selected, isTrue);
-    expect(find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(start)}(全1日)'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, '毎週'));
+    expect(
+      tester
+          .widget<ChoiceButton>(find.widgetWithText(ChoiceButton, '隔週'))
+          .selected,
+      isTrue,
+    );
+    expect(
+      find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(start)}(全1日)'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(ChoiceButton, '毎週'));
     await tester.pump();
-    expect(find.textContaining('(全2日)'), findsOneWidget, reason: '期間は8日なので毎週なら2日');
+    expect(
+      find.textContaining('(全2日)'),
+      findsOneWidget,
+      reason: '期間は8日なので毎週なら2日',
+    );
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
@@ -192,7 +216,9 @@ void main() {
     });
   });
 
-  testWidgets('変更の申請: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (tester) async {
+  testWidgets('変更の申請: 入力した項目だけ送る。空なら送らない。送ったら応答の threadId のスレッドへ進む', (
+    tester,
+  ) async {
     final repo = FakeBusinessRepository(isBusiness: true)
       ..listings = [listingEvent('e1', '朝市まつり')]
       ..requestThreadId = 'sub_e1';
@@ -212,7 +238,11 @@ void main() {
     await tester.tap(find.text(ListingTile.contactLabel));
     await tester.pumpAndSettle();
     expect(find.text('送った連絡'), findsNothing, reason: '履歴はスレッドに移した');
-    expect(find.text(ListingRequestSheet.title), findsNWidgets(2), reason: '見出し + 一覧のボタン');
+    expect(
+      find.text(ListingRequestSheet.title),
+      findsNWidgets(2),
+      reason: '見出し + 一覧のボタン',
+    );
     expect(find.text(ListingRequestSheet.consultNote), findsOneWidget);
     expect(find.text('相談'), findsNothing, reason: '相談はスレッドから送る');
     expect(find.widgetWithText(TextFormField, '相談の内容'), findsNothing);
@@ -250,8 +280,14 @@ void main() {
 
     await tester.tap(find.text(ListingTile.contactLabel));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'イベント名'), '朝市まつり2027');
-    await tester.enterText(find.widgetWithText(TextFormField, 'ひとこと(任意)'), '来年の分です');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'イベント名'),
+      '朝市まつり2027',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'ひとこと(任意)'),
+      '来年の分です',
+    );
     await tester.tap(find.text('送る'));
     await tester.pumpAndSettle();
 
@@ -289,11 +325,16 @@ void main() {
 
     await tester.tap(find.text(ListingTile.threadLabel).first);
     await tester.pumpAndSettle();
-    expect(tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId, 'sub_e1');
+    expect(
+      tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId,
+      'sub_e1',
+    );
     expect(find.text('駐車場は使えます'), findsOneWidget);
 
     // 開いたので既読になり、戻ると印が消える。
-    await tester.tap(find.byType(BackButton)); // 日本語では pageBack が使えない(Back のツールチップを探すため)
+    await tester.tap(
+      find.byType(BackButton),
+    ); // 日本語では pageBack が使えない(Back のツールチップを探すため)
     await tester.pumpAndSettle();
     expect(find.byType(UnreadDot), findsNothing);
   });
@@ -321,7 +362,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ListingRequestSheet), findsNothing, reason: 'シートは閉じる');
-    expect(tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId, 'sub_e1');
+    expect(
+      tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId,
+      'sub_e1',
+    );
     expect(repo.createdRequests, isEmpty);
   });
 

@@ -1,3 +1,4 @@
+import 'package:ehime_navi_app/features/common/widgets/choice_buttons.dart';
 import 'package:ehime_navi_app/app/main_navigation_providers.dart';
 import 'package:ehime_navi_app/core/session/session_providers.dart';
 import 'package:ehime_navi_app/core/util/date_codec.dart';
@@ -65,12 +66,11 @@ Future<void> _pickStartToday(WidgetTester tester) async {
 void main() {
   setUpAll(() => initializeDateFormatting('ja_JP'));
 
-  testWidgets('未入力・参加費・掲載可否の未選択では送信できない。submission_started は1回', (tester) async {
+  testWidgets('未入力・参加費・掲載可否の未選択では送信できない。submission_started は1回', (
+    tester,
+  ) async {
     final (h, repo) = await _open(tester);
-    expect(
-      find.text('イベント掲載には運営の確認が必要です。申請後、運営からご連絡のうえ掲載します'),
-      findsOneWidget,
-    );
+    expect(find.text('イベント掲載には運営の確認が必要です。申請後、運営からご連絡のうえ掲載します'), findsOneWidget);
     expect(find.text(kListingPeriodNotice), findsOneWidget);
     expect(find.text('掲載者コードをお持ちの方はこちら'), findsNothing);
     expect(find.text('参加費(1人あたり・大人も子どもも同じ目安)'), findsOneWidget);
@@ -95,19 +95,24 @@ void main() {
     final (_, repo) = await _open(tester);
     final today = DateTime.now();
     final todayKey = EventHours.weekdayKeyOf(today);
-    final otherKey = EventHours.weekdayKeyOf(today.add(const Duration(days: 1)));
+    final otherKey = EventHours.weekdayKeyOf(
+      today.add(const Duration(days: 1)),
+    );
     Finder weekdayChip(String key) =>
-        find.widgetWithText(FilterChip, EventHours.weekdayLabels[key]!);
+        find.widgetWithText(ChoiceButton, EventHours.weekdayLabels[key]!);
 
     await _type(tester, 'イベント名', '朝市まつり');
     await _type(tester, '場所', '松山城');
     await _type(tester, '説明(短文)', '地元の朝市です');
     await _type(tester, '連絡先の電話番号(必須)', _phone);
     await _pickStartToday(tester);
-    expect(find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(today)}(全1日)'), findsOneWidget);
+    expect(
+      find.text('開催日: ${DateFormat('M/d(E)', 'ja_JP').format(today)}(全1日)'),
+      findsOneWidget,
+    );
 
     // 1日だけの催しで、今日と違う曜日を選ぶ → 開催日が無い。
-    await tester.tap(find.widgetWithText(ChoiceChip, '毎週'));
+    await tester.tap(find.widgetWithText(ChoiceButton, '毎週'));
     await tester.pump();
     await tester.tap(weekdayChip(otherKey));
     await tester.pump();
@@ -146,8 +151,8 @@ void main() {
       reservationRequired: false,
     );
     await _open(tester, resubmit: previous);
-    final chip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, '日付を選ぶ'),
+    final chip = tester.widget<ChoiceButton>(
+      find.widgetWithText(ChoiceButton, '日付を選ぶ'),
     );
     expect(chip.selected, isTrue);
     expect(find.byType(InputChip), findsNothing);
@@ -241,20 +246,34 @@ void main() {
   });
 
   testWidgets('申請の履歴: 状態と未読の印を出し、押すとスレッドを開いて既読にする', (tester) async {
-    ThreadSummary thread(String id, String title, String status, {DateTime? op}) =>
-        ThreadSummary(
-          threadId: id,
-          title: title,
-          submissionStatus: status,
-          createdAt: DateTime.utc(2026, 12, 1),
-          lastMessageAt: op ?? DateTime.utc(2026, 12, 1),
-          lastOperatorMessageAt: op ?? DateTime.utc(2026, 12, 1),
-        );
+    ThreadSummary thread(
+      String id,
+      String title,
+      String status, {
+      DateTime? op,
+    }) => ThreadSummary(
+      threadId: id,
+      title: title,
+      submissionStatus: status,
+      createdAt: DateTime.utc(2026, 12, 1),
+      lastMessageAt: op ?? DateTime.utc(2026, 12, 1),
+      lastOperatorMessageAt: op ?? DateTime.utc(2026, 12, 1),
+    );
     final threads = FakeThreadRepository(
       threads: [
         thread('t1', '朝市まつり', ThreadSubmissionStatus.received),
-        thread('t2', '親子工作', ThreadSubmissionStatus.published, op: DateTime.utc(2026, 12, 5)),
-        thread('t3', '夜の催し', ThreadSubmissionStatus.rejected, op: DateTime.utc(2026, 12, 6)),
+        thread(
+          't2',
+          '親子工作',
+          ThreadSubmissionStatus.published,
+          op: DateTime.utc(2026, 12, 5),
+        ),
+        thread(
+          't3',
+          '夜の催し',
+          ThreadSubmissionStatus.rejected,
+          op: DateTime.utc(2026, 12, 6),
+        ),
       ],
     );
     threads.messagesByThread['t2'] = [
@@ -273,12 +292,21 @@ void main() {
     expect(find.text('確認中'), findsOneWidget);
     expect(find.text('掲載中'), findsOneWidget);
     expect(find.text('見送り'), findsOneWidget);
-    expect(find.byType(UnreadDot), findsNWidgets(2), reason: '受付の知らせだけの t1 は未読にしない');
+    expect(
+      find.byType(UnreadDot),
+      findsNWidgets(2),
+      reason: '受付の知らせだけの t1 は未読にしない',
+    );
 
     await tester.tap(find.text('親子工作'));
     await tester.pumpAndSettle();
-    expect(tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId, 't2');
-    await tester.tap(find.byType(BackButton)); // 日本語では pageBack が使えない(Back のツールチップを探すため)
+    expect(
+      tester.widget<ThreadScreen>(find.byType(ThreadScreen)).threadId,
+      't2',
+    );
+    await tester.tap(
+      find.byType(BackButton),
+    ); // 日本語では pageBack が使えない(Back のツールチップを探すため)
     await tester.pumpAndSettle();
     expect(find.byType(UnreadDot), findsOneWidget, reason: 't2 は既読になった');
     expect(h.prefs.getString('thread_last_seen'), contains('t2'));

@@ -101,6 +101,7 @@ export async function runThreadChecks(x: ThreadSmokeCtx): Promise<void> {
   const stop = await call('POST', `/admin/businesses/${businessA}/suspend`, { headers: adm });
   check('停止すると掲載がすべて非公開になる', stop.status === 200 && stop.json.data.listingsHidden > 0 && beforeStop > 0 &&
     !((await call('GET', `/events?keyword=${encodeURIComponent(run)}&limit=50`, { token: u2.token })).json.data as Json[]).some((e) => e.title.includes('改名')), stop.json);
+  check('停止中は、申請の履歴で「停止中」(suspended)になる', ((await call('GET', '/me/threads', { token: u1.token })).json.data as Json[]).some((t) => t.threadId === threadA1 && t.submissionStatus === 'suspended'));
   check('停止中は掲載管理が使えない(403)・事業者ではない', (await call('GET', '/my-listings', { token: u1.token })).status === 403 &&
     (await call('GET', '/me/business', { token: u1.token })).json.data.isBusiness === false);
   const afterStop = await msgs(u1.token);

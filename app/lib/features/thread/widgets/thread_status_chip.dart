@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/thread.dart';
 
-/// 申請の状態(確認中 / 掲載中 / 見送り)の小さな札。
+/// 申請の状態(確認中 / 掲載中 / 見送り / 取り下げ / 停止中 / 掲載終了)の小さな札。
 class ThreadStatusChip extends StatelessWidget {
   const ThreadStatusChip({super.key, required this.status});
 
@@ -21,6 +21,10 @@ class ThreadStatusChip extends StatelessWidget {
       ThreadSubmissionStatus.received => (
         scheme.tertiaryContainer,
         scheme.onTertiaryContainer,
+      ),
+      ThreadSubmissionStatus.suspended || ThreadSubmissionStatus.rejected => (
+        scheme.errorContainer,
+        scheme.onErrorContainer,
       ),
       _ => (scheme.surfaceContainerHighest, scheme.onSurface),
     };

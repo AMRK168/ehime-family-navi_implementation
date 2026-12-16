@@ -178,4 +178,6 @@ export async function runBusinessChecks(x: BusinessSmokeCtx): Promise<void> {
     (await call('GET', `/events/${eventA2}`, { token: u2.token })).status === 404 &&
     ((await call('GET', '/my-listings', { token: u1.token })).json.data as Json[]).some((e) => e.eventId === eventA2 && e.submissionStatus === 'withdrawn'));
   check('取り下げた掲載の日程は変更できない(409)', (await sched(eventA2, { closedDates: [] })).status === 409);
+  const thr = ((await call('GET', '/me/threads', { token: u1.token })).json.data as Json[]).find((t) => t.eventId === eventA2);
+  check('取り下げた掲載は、申請の履歴で「取り下げ」(withdrawn)になる', thr?.submissionStatus === 'withdrawn', thr);
 }

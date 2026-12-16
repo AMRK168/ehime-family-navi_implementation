@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/widgets/choice_buttons.dart';
+
 import '../../../models/listing_request.dart';
 import '../submit_validators.dart';
 import 'date_form_field.dart';
@@ -112,22 +114,22 @@ class ChangeRequestFields extends StatelessWidget {
         ),
         Text('事前の予約', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: _keep, label: Text('変えない')),
-            ButtonSegment(value: _required, label: Text('必要')),
-            ButtonSegment(value: _notRequired, label: Text('不要')),
+        ChoiceButtons<String>(
+          options: const [
+            (_keep, '変えない'),
+            (_required, '必要'),
+            (_notRequired, '不要'),
           ],
-          selected: {
-            switch (draft.reservationRequired) {
-              true => _required,
-              false => _notRequired,
-              null => _keep,
-            },
-          },
-          onSelectionChanged: enabled
-              ? (s) {
-                  draft.reservationRequired = switch (s.first) {
+          isSelected: (v) =>
+              v ==
+              switch (draft.reservationRequired) {
+                true => _required,
+                false => _notRequired,
+                null => _keep,
+              },
+          onPressed: enabled
+              ? (v) {
+                  draft.reservationRequired = switch (v) {
                     _required => true,
                     _notRequired => false,
                     _ => null,

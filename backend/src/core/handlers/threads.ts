@@ -4,15 +4,26 @@ import { todayJst } from '../dates.js';
 import { ApiError, ok, type ApiResponse } from '../http.js';
 import { notifyOperator } from '../operatorMail.js';
 import { canAccess, MAX_APPLICANT_MESSAGES_PER_DAY, MESSAGE_MAX, messagesOf, postMessage, requireThread } from '../threads.js';
-import type { Submission, ThreadMessage } from '../types.js';
+import { isExpired } from '../eventView.js';
+import type { EventRecord, Submission, ThreadMessage } from '../types.js';
 import { asObject, reqString } from '../validation.js';
 
 // 利用者側の運営とのやりとり(operator_console_spec_v2.md 1.6)。権限はゲスト ID だけで判定する。
 
-/** 利用者に見せる申請の状態。approved は承認済み(掲載)として扱う。 */
-function statusOf(s: Submission): 'received' | 'published' | 'rejected' {
+export type ThreadStatus = 'received' | 'published' | 'rejected' | 'withdrawn' | 'suspended' | 'ended';
+
+/**
+ * 利用者に見せる申請の状態。承認済みの申請は、できたイベントの今の状態を見る(2026-12-15。取り下げた掲載が「掲載中」と出ていた)。
+ * withdrawn = 掲載者が取り下げた / suspended = 運営が事業者を停止した / ended = 掲載期間が過ぎた。
+ */
+function statusOf(s: Submission, e: EventRecord | undefined): ThreadStatus {
   if (s.status === 'rejected') return 'rejected';
-  return s.status === 'received' ? 'received' : 'published';
+  if (s.status === 'received') return 'received';
+  if (!e) return 'published';
+  if (e.submissionStatus === 'withdrawn') return 'withdrawn';
+  if (e.businessSuspended) return 'suspended';
+  if (isExpired(e)) return 'ended';
+  return 'published';
 }
 
 function messageView(m: ThreadMessage, userId: string): Record<string, unknown> {
@@ -34,10 +45,15 @@ export async function list(c: AuthedCtx): Promise<ApiResponse> {
   const mine = (await c.deps.tables.submissions.scan())
     .filter((s) => canAccess(s, c.userId, business?.businessId ?? null))
     .sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
+  const events = new Map<string, EventRecord>();
+  for (const s of mine) {
+    const e = s.eventId ? await c.deps.tables.events.get(s.eventId) : null;
+    if (e) events.set(e.eventId, e);
+  }
   return ok(mine.map((s) => ({
     threadId: s.submissionId,
     title: s.eventDraft.title,
-    submissionStatus: statusOf(s),
+    submissionStatus: statusOf(s, s.eventId ? events.get(s.eventId) : undefined),
     eventId: s.eventId ?? null,
     createdAt: s.createdAt,
     lastMessageAt: s.lastMessageAt ?? s.createdAt,

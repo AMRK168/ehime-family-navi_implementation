@@ -6,10 +6,22 @@ abstract final class ThreadSubmissionStatus {
   static const String published = 'published';
   static const String rejected = 'rejected';
 
+  /// 掲載者が取り下げた。
+  static const String withdrawn = 'withdrawn';
+
+  /// 運営が事業者を停止している(掲載は非公開)。
+  static const String suspended = 'suspended';
+
+  /// 掲載期間が過ぎた。
+  static const String ended = 'ended';
+
   static String labelOf(String status) => switch (status) {
     received => '確認中',
     published => '掲載中',
     rejected => '見送り',
+    withdrawn => '取り下げ',
+    suspended => '停止中',
+    ended => '掲載終了',
     _ => status,
   };
 }

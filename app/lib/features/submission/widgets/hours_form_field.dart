@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/event_schedule.dart';
 import '../hours_draft.dart';
+import '../../common/widgets/choice_buttons.dart';
 import 'controlled_form_field.dart';
 import 'time_slots_editor.dart';
 
@@ -28,16 +29,14 @@ class HoursFormField extends ControlledFormField<HoursDraft> {
              children: [
                Text('時間', style: theme.textTheme.titleMedium),
                const SizedBox(height: 8),
-               SegmentedButton<HoursMode>(
-                 segments: const [
-                   ButtonSegment(value: HoursMode.daily, label: Text('毎日同じ')),
-                   ButtonSegment(value: HoursMode.weekly, label: Text('曜日ごと')),
-                   ButtonSegment(value: HoursMode.unknown, label: Text('未定')),
+               ChoiceButtons<HoursMode>(
+                 options: const [
+                   (HoursMode.daily, '毎日同じ'),
+                   (HoursMode.weekly, '曜日ごと'),
+                   (HoursMode.unknown, '未定'),
                  ],
-                 selected: {draft.mode},
-                 onSelectionChanged: enabled
-                     ? (s) => change(draft.withMode(s.first))
-                     : null,
+                 isSelected: (m) => draft.mode == m,
+                 onPressed: enabled ? (m) => change(draft.withMode(m)) : null,
                ),
                const SizedBox(height: 8),
                switch (draft.mode) {
@@ -107,11 +106,12 @@ class _WeekdayRow extends StatelessWidget {
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
-          FilterChip(
-            label: const Text('休み'),
+          ChoiceButton(
+            label: '休み',
+            compact: true,
             selected: closed,
-            onSelected: enabled
-                ? (v) => onChanged(draft.withClosed(day, v))
+            onPressed: enabled
+                ? () => onChanged(draft.withClosed(day, !closed))
                 : null,
           ),
           const SizedBox(width: 8),
