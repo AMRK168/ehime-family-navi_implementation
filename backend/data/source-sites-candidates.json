@@ -1,0 +1,23 @@
+{
+  "_comment": "収集元の候補(2026-12-17 精査。根拠は ../docs/source-sites-vetting-2.md)。すべて enabled=false(停止中)で登録し、プロジェクトオーナーが運営元に確認できたものから管理画面で有効にする。登録: npm run register-sites -- --api <ベースURL> --file data/source-sites-candidates.json",
+  "defaults": {
+    "permissionType": "public",
+    "enabled": false
+  },
+  "sites": [
+    { "name": "【候補】きらきらナビ(愛媛県)イベント情報", "url": "https://www.ehime-kirakira.com/event/", "fetchType": "html", "priority": "top", "permissionNote": "【確認待ち・停止中】愛媛県(少子化対策・男女参画課)の子育て応援サイト。robots.txt 制限なし。規約: 著作権は愛媛県等に帰属・無断転載不可、リンクフリー(トップページから)。県内の親子向けイベント約106件(12件×9ページ、2027年3月まで)。収集にはページ送りの対応が必要(1ページ目だけでは12件)" },
+    { "name": "【候補】まつやま こども・子育てサイト にこっと(松山市)", "url": "https://kosodate-matsuyama.jp/event/", "fetchType": "html", "priority": "high", "permissionNote": "【確認待ち・停止中】松山市の子育てサイト。robots.txt 制限なし。規約: 著作権は松山市、無断転用・改変不可、リンクは原則自由。66件(10ページ)。相談(モグモグ相談など)が多く、除外の規則で落とす。ページ送りの対応が必要" },
+    { "name": "【候補】えひめこどもの城 イベント・セミナー", "url": "https://i-kodomo.jp/event/", "fetchType": "html", "priority": "high", "permissionNote": "【確認待ち・停止中】県立の大型児童館。robots.txt なし(404=制限なし)。サイト内に規約のページが見当たらない(要問い合わせ)。一覧は古い順で本文が約4.2万字あり、今の上限(2万字)では2026年4月で切れて、今月の催しが届かない。サイトごとの上限の変更が必要" },
+    { "name": "【候補】愛媛県総合科学博物館 イベント・学習", "url": "https://www.i-kahaku.jp/event/", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】県立。robots.txt なし。サーバーの証明書の設定(中間証明書が送られない)のため、今の収集の仕組み(Lambda の Node)では取得できない。中間証明書を収集の仕組みに入れる対応が必要。規約のページは見当たらない" },
+    { "name": "【候補】愛媛県歴史文化博物館 イベント・講座", "url": "https://i-rekihaku.jp/event/", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】県立。robots.txt なし。科学博物館と同じ証明書の問題で今は取得できない。親子向けの体験(十二単・工作など)が多い" },
+    { "name": "【候補】愛媛県立とべ動物園 お知らせ", "url": "https://www.tobezoo.com/tobetopics/", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】県立。https://tobezoo.com(www 無し)は証明書の名前が合わず取得できないため www 付きを使う。イベントカレンダー(event/eventcalendar/)は画面で読み込む作りで本文に催しが出ない。お知らせは動物の様子が中心。規約: 写真等の無断複製不可、トップページ以外へのリンクは動物園へ問い合わせ" },
+    { "name": "【候補】愛媛県美術館 イベント", "url": "https://www.ehime-art.jp/event", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】県立。robots.txt 制限なし。規約: 著作権は美術館、リンクフリーはトップページのみ(他は個別に問い合わせ)。ワークショップの日付が多い" },
+    { "name": "【候補】あかがねミュージアム(新居浜市)イベント", "url": "https://akaganemuseum.jp/event", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】新居浜市の総合文化施設。robots.txt 制限なし。規約のページは見当たらない(個人情報保護方針のみ)。一覧の本文は短く、日付は詳細ページ側に多い" },
+    { "name": "【候補】松山市総合コミュニティセンター イベント案内", "url": "https://www.cul-spo.or.jp/comcen/comcen_event_list/", "fetchType": "html", "priority": "low", "permissionNote": "【確認待ち・停止中】松山市文化・スポーツ振興財団。開催報告(〜を開催しました)が多く、これからの催しは少ない。規約のページは見当たらない" },
+    { "name": "【候補】愛媛県生涯学習センター 講座・イベント", "url": "https://i-manabi.jp/manabu/", "fetchType": "html", "priority": "low", "permissionNote": "【確認待ち・停止中】県立。大人向けの講座が中心。規約: リンクフリーはトップページのみ" },
+    { "name": "【候補】いよ観ネット(愛媛県公式観光サイト)イベント", "url": "https://www.iyokannet.jp/event/list", "fetchType": "html", "priority": "high", "permissionNote": "【確認待ち・停止中】愛媛県と愛媛県観光物産協会。robots.txt は全許可。規約: 著作権法で保護・無断転載不可、テキスト文の引用・転載は原則禁止(要約も含めて運営元に確認が必要)。約64件(2ページ)。観光の大型イベントが中心" },
+    { "name": "【候補】東温市 イベントカレンダー", "url": "https://www.city.toon.ehime.jp/calendar/", "fetchType": "html", "priority": "high", "permissionNote": "【確認待ち・停止中】市の公式ドメイン(登録済みの市町と同じ扱いにできる)。今の RSS(イベント・募集)には開催日が無く0件のため、このカレンダーに替えると日付つきの催しが取れる" },
+    { "name": "【候補】八幡浜市 催し・イベント", "url": "https://www.city.yawatahama.ehime.jp/category/kubun/event/", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】市の公式ドメイン。今の収集元に八幡浜市が無い。一覧は題と更新日が中心で、開催日は詳細ページ側" },
+    { "name": "【候補】四国中央市 イベント情報", "url": "https://www.city.shikokuchuo.ehime.jp/life/sub/2/32/139/", "fetchType": "html", "priority": "standard", "permissionNote": "【確認待ち・停止中】市の公式ドメイン。今の収集元に四国中央市が無い。一覧は題と更新日が中心(就職面接会など対象外のものも多い)" }
+  ]
+}
