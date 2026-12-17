@@ -11,7 +11,7 @@ import { CollectError } from './errors.js';
 import { buildCollectedEvent, type EventIndex } from './eventStore.js';
 import type { CollectServices } from './services.js';
 import { acquire } from './siteCollector.js';
-import { sweepSite } from './sourceSweep.js';
+import { hideExcluded, sweepSite } from './sourceSweep.js';
 import { validateAll, type ValidEvent } from './validate.js';
 
 // 1サイト分の収集: 取得 → (変わっていれば)AI 抽出 → 検証 → 保存 → 出典から消えた・中止のイベントを隠す。
@@ -117,6 +117,8 @@ export async function collectSite(
   assertRunnable(site);
   const now = services.now();
   const at = now.toISOString();
+  // 後から足した除外の規則(外国籍の方向けなど)に当たる、載っているイベントを隠す。取得の前に行う(取得に失敗しても効かせる)。
+  const excluded = await hideExcluded(site, index, tables, now);
   const acquired = await acquire(site, services, todayJst(now));
   if (acquired.kind === 'unchanged') {
     const d = acquired.listText === null ? null : newDetailContext(site, services, acquired.listText, runDeadlineMs);
@@ -126,7 +128,7 @@ export async function collectSite(
       result: {
         status: 'skipped_unchanged', at, eventsAdded: 0, eventsUpdated: 0,
         ...(r.fetched > 0 ? { detailPages: { fetched: r.fetched, phones: r.phones } } : {}),
-        ...(r.cancelled + r.removed > 0 ? { hiddenBySource: { cancelled: r.cancelled, removed: r.removed } } : {}),
+        ...(r.cancelled + r.removed + excluded > 0 ? { hiddenBySource: { cancelled: r.cancelled, removed: r.removed, excluded } } : {}),
       },
     };
   }
@@ -135,7 +137,7 @@ export async function collectSite(
   const { accepted, rejected } = validateAll(acquired.candidates, todayJst(now));
   const d = listText === null ? null : newDetailContext(site, services, listText, runDeadlineMs);
   const touched = new Set<string>();
-  const hidden = { cancelled: 0, removed: 0 };
+  const hidden = { cancelled: 0, removed: 0, excluded };
   let added = 0;
   let updated = 0;
   let duplicatesHidden = 0;
@@ -193,7 +195,7 @@ export async function collectSite(
       eventsAdded: added,
       eventsUpdated: updated,
       ...(duplicatesHidden > 0 ? { duplicatesHidden } : {}),
-      ...(hidden.cancelled + hidden.removed > 0 ? { hiddenBySource: hidden } : {}),
+      ...(hidden.cancelled + hidden.removed + hidden.excluded > 0 ? { hiddenBySource: hidden } : {}),
       ...(d && d.fetched > 0 ? { detailPages: { fetched: d.fetched, phones: d.phones } } : {}),
       ...(rejected.length > 0 ? { reason: summarizeRejections(rejected) } : {}),
     },

@@ -4,7 +4,7 @@ import type { EventRecord, SourceHiddenReason, SourceSite } from '../core/types.
 import { saysCancelled, withoutCancelWords } from './cancelWords.js';
 import { inspectDetail, isDetailUrl, save, type DetailContext } from './detailPages.js';
 import type { EventIndex } from './eventStore.js';
-import { titleCore } from './validate.js';
+import { excludedByTitle, titleCore } from './validate.js';
 
 // 一覧のページを読み直したあと、前からあるイベントが今も出典に載っているかを確かめる(2026-12-16)。
 // 中止・延期の告知、出典から消えたイベントはアプリから隠す(sourceHidden)。消さない(予定に入れた人の記録を残す)。
@@ -47,6 +47,21 @@ export function listStatus(lines: ListLine[], title: string): 'present' | 'cance
   const hits = lines.filter((l) => l.text.includes(core) || (l.core.length >= minPart && core.includes(l.core)));
   if (hits.length === 0) return 'absent';
   return hits.some((l) => saysCancelled(l.text)) ? 'cancelled' : 'present';
+}
+
+/**
+ * そのサイトの公開中の AI イベントで、今の除外の規則(題名: 行政サービス・外国籍の方向け)に当たるものを隠す。
+ * 規則を後から足したとき、すでに載っているものにも効かせるため。返り値は隠した件数。
+ */
+export async function hideExcluded(site: SourceSite, index: EventIndex, tables: Tables, now: Date): Promise<number> {
+  const at = now.toISOString();
+  let n = 0;
+  for (const e of index.collectedBy(site.siteId)) {
+    if (e.sourceHidden || !excludedByTitle(e.title)) continue;
+    await save(tables, index, { ...e, sourceHidden: { reason: 'excluded', at }, updatedAt: at });
+    n++;
+  }
+  return n;
 }
 
 /**

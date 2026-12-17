@@ -6,8 +6,8 @@ import type { Hours } from './schedule.js';
 export type { PriceBand, Hours, Recurrence };
 
 export type EventSource = 'ai_collected' | 'user_submitted';
-/** 出典で分かった非公開の理由。cancelled = 中止・延期、removed = 出典から消えた(ページが無い)。 */
-export type SourceHiddenReason = 'cancelled' | 'removed';
+/** 非公開の理由。cancelled = 中止・延期、removed = 出典から消えた(ページが無い)、excluded = 後から足した除外の規則に当たった。 */
+export type SourceHiddenReason = 'cancelled' | 'removed' | 'excluded';
 export type Completeness = 'full' | 'partial';
 /** withdrawn = 掲載者が取り下げた(非公開)。掲載期間(expiresAt)の終了は状態を変えずに日付で判定する。 */
 export type EventPublishStatus = 'pending' | 'approved' | 'published' | 'withdrawn';
@@ -287,8 +287,8 @@ export interface SiteResult {
   eventsUpdated?: number;
   /** 同じ催しの重複として非公開にした件数。 */
   duplicatesHidden?: number;
-  /** 出典で中止・掲載の終了が分かって非公開にした件数。 */
-  hiddenBySource?: { cancelled: number; removed: number };
+  /** 出典で中止・掲載の終了が分かって、または除外の規則に当たって非公開にした件数。 */
+  hiddenBySource?: { cancelled: number; removed: number; excluded?: number };
   /** 問い合わせ先の電話を探しに詳細ページを取得した件数と、番号が見つかった件数。 */
   detailPages?: { fetched: number; phones: number };
   reason?: string;

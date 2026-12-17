@@ -48,6 +48,7 @@ export type RejectReason =
   | 'past'
   | 'recurring_term'
   | 'admin_service'
+  | 'not_for_locals'
   | 'low_confidence';
 
 export type ValidationResult = { ok: true; event: ValidEvent } | { ok: false; reason: RejectReason; title: string };
@@ -62,6 +63,14 @@ const DESCRIPTION_RECURRING_TERMS = ['窓口', '毎週', '毎日', '随時', '�
 // (子育てサロン・親子教室・遊び場などの交流・体験は残す。方針はプロジェクトオーナーと合意済み 2026-11-10)
 // 「個別相談」は 2026-12-03 に「思春期の個別相談」(予約制の相談)が通ったため追加。
 const TITLE_ADMIN_SERVICE_TERMS = ['健診', '検診', '健康診査', '予防接種', 'ワクチン接種', '個別相談', '納税', '納付', '確定申告', '証明書の交付', '各種手続', '委員会日程', '審議会', '入札', '公募', '企業向け', '事業者向け', '採用試験', '職員採用'];
+
+// 地域の親子向けのアプリなので、外国籍の方・留学生向けの催しは載せない(プロジェクトオーナーの判断 2026-12-17。
+// 実例: 西予市「日本語教室ことばクラス」)。多文化交流のお祭りのように、地域の人が誰でも参加できるものは残す。
+const TITLE_NOT_FOR_LOCALS_TERMS = [
+  '日本語教室', '日本語講座', '日本語クラス', '日本語学習', '日本語サロン', 'ことばクラス',
+  '外国人向け', '外国人の方', '外国人住民', '在住外国人', '外国籍', '外国人留学生', '留学生向け',
+  'japanese class', 'japanese language', 'for foreign',
+];
 
 const KNOWN_CATEGORIES = ['festival', 'exhibition', 'experience', 'market', 'performance', 'workshop', 'other'];
 
@@ -83,6 +92,18 @@ export function hasAdminServiceTitle(title: string): boolean {
   return TITLE_ADMIN_SERVICE_TERMS.some((t) => title.includes(t));
 }
 
+export function hasNotForLocalsTitle(title: string): boolean {
+  const t = title.normalize('NFKC').toLowerCase();
+  return TITLE_NOT_FOR_LOCALS_TERMS.some((w) => t.includes(w));
+}
+
+/** 今の規則で、題名だけで載せないと分かるか(行政サービス・外国籍の方向け)。規則を足したとき、載っているものを隠すのにも使う。 */
+export function excludedByTitle(title: string): 'admin_service' | 'not_for_locals' | null {
+  if (hasAdminServiceTitle(title)) return 'admin_service';
+  if (hasNotForLocalsTitle(title)) return 'not_for_locals';
+  return null;
+}
+
 export function hasRecurringDescription(description: string): boolean {
   return DESCRIPTION_RECURRING_TERMS.filter((t) => description.includes(t)).length >= 2;
 }
@@ -102,7 +123,8 @@ export function validateExtracted(raw: unknown, today: string): ValidationResult
   if (!isRealDate(endDate) || endDate < startDate) return reject('invalid_end_date');
   if (endDate < today) return reject('past');
 
-  if (hasAdminServiceTitle(title)) return reject('admin_service');
+  const excluded = excludedByTitle(title);
+  if (excluded) return reject(excluded);
 
   const description = str(o.description).slice(0, MAX_DESCRIPTION_CHARS);
   if (hasRecurringTitle(title) || hasRecurringDescription(description)) return reject('recurring_term');

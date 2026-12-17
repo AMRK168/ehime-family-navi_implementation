@@ -591,7 +591,7 @@ await check('runCollection: 中止の告知・出典から消えた・詳細ペ�
     assert.ok(![...byId.values()].some((e) => e.title.includes('こま回し')), '中止の告知を新しいイベントとして載せてしまった');
     const snow = [...byId.values()].find((e) => e.title === '雪あそびフェスタ');
     assert.equal(snow?.contactPhone, '0897-52-1690');
-    assert.deepEqual((await tables.sourceSites.get('sc'))?.lastResult?.hiddenBySource, { cancelled: 3, removed: 2 });
+    assert.deepEqual((await tables.sourceSites.get('sc'))?.lastResult?.hiddenBySource, { cancelled: 3, removed: 2, excluded: 0 });
 
     // 一般の画面からは消え、予定に入れていた人には「中止」と出る
     const rt = await createLocalRuntime({ LOCAL_DATA_DIR: dir });
@@ -640,6 +640,45 @@ await check('出典から消えたものが半分を超えるときは、ペー�
       dailyBudget: 1000, setCallLimit: () => undefined, maxRunMs: 60 * 60 * 1000,
     });
     assert.ok((await tables.events.scan()).every((e) => !e.sourceHidden));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('外国籍の方向けの催し(日本語教室など)は除外し、載っているものも次の収集で隠す。多文化交流のお祭りは残す', async () => {
+  assert.equal(reasonOf({ ...base, title: '日本語教室ことばクラス' }), 'not_for_locals');
+  assert.equal(reasonOf({ ...base, title: '在住外国人のための防災講座' }), 'not_for_locals');
+  assert.equal(reasonOf({ ...base, title: 'Japanese Class for Beginners' }), 'not_for_locals');
+  assert.equal(validateExtracted({ ...base, title: '多文化共生フェスタ2026' }, TODAY).ok, true);
+  assert.equal(validateExtracted({ ...base, title: '親子で英語あそび' }, TODAY).ok, true);
+
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-excl-'));
+  try {
+    const tables = createLocalTables(dir);
+    await tables.sourceSites.put({
+      siteId: 'sx', name: '西予市 イベントカレンダー', url: 'https://example.jp/cal', fetchType: 'html', permissionType: 'public', permissionNote: '',
+      enabled: true, lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: '2026-11-01T00:00:00Z',
+    });
+    const mk = (eventId: string, title: string): EventRecord => ({
+      eventId, title, description: null, locationName: null, latitude: null, longitude: null, startDate: '2026-12-19', endDate: '2026-12-19',
+      category: 'other', imageKey: null, imageUrl: null, source: 'ai_collected', sourceSiteId: 'sx', sourceUrl: 'https://example.jp/cal',
+      displayDeadline: '2026-12-19', completeness: 'partial', missingFields: [], createdAt: '2026-11-10T00:00:00Z',
+    });
+    await tables.events.put(mk('x_jp', '日本語教室ことばクラス'));
+    await tables.events.put(mk('x_ok', '図書交流館 工作のおしらせ'));
+    const page = '<p>本文</p><p>19日 日本語教室(にほんごきょうしつ)ことばクラス</p><p>19日 図書交流館 工作のおしらせ</p>';
+    // 一覧は前回と同じ(AI を呼ばない)でも隠す
+    const services: CollectServices = {
+      fetchPage: async (url) => ({ url, contentType: 'text/html', body: page }),
+      extract: async () => [], geocode: async () => null, geminiCalls: () => 0, now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000, setCallLimit: () => undefined, maxRunMs: 60 * 60 * 1000, sleep: async () => undefined,
+    };
+    await runCollection(tables, services);
+    await tables.sourceSites.put({ ...(await tables.sourceSites.get('sx'))!, lastCollectedAt: null });
+    await runCollection(tables, services);
+    assert.equal((await tables.events.get('x_jp'))?.sourceHidden?.reason, 'excluded');
+    assert.equal((await tables.events.get('x_ok'))?.sourceHidden, undefined);
+    assert.equal((await tables.sourceSites.get('sx'))?.lastResult?.status, 'skipped_unchanged');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

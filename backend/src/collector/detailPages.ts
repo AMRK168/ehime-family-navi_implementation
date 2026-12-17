@@ -54,7 +54,7 @@ export function newDetailContext(site: SourceSite, services: CollectServices, li
 
 export type DetailResult =
   | { kind: 'ok'; phone: string | null; at: string }
-  | { kind: 'hidden'; reason: SourceHiddenReason; at: string }
+  | { kind: 'hidden'; reason: Exclude<SourceHiddenReason, 'excluded'>; at: string }
   /** 上限・時間切れで今回は見に行かなかった、または取得に失敗した(前回のまま)。 */
   | { kind: 'skipped' };
 
