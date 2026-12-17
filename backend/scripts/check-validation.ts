@@ -651,6 +651,9 @@ await check('外国籍の方向けの催し(日本語教室など)は除外し�
   assert.equal(reasonOf({ ...base, title: '在住外国人のための防災講座' }), 'not_for_locals');
   assert.equal(reasonOf({ ...base, title: 'Japanese Class for Beginners' }), 'not_for_locals');
   assert.equal(validateExtracted({ ...base, title: '多文化共生フェスタ2026' }, TODAY).ok, true);
+  assert.equal(reasonOf({ ...base, title: 'マイナビ インターンシップ＆キャリア発見フェア 松山会場' }), 'admin_service');
+  assert.equal(reasonOf({ ...base, title: '令和8年度 四国中央市・ハローワーク合同就職面接会の開催について' }), 'admin_service');
+  assert.equal(validateExtracted({ ...base, title: 'トミカ博 in EHIME' }, TODAY).ok, true);
   assert.equal(validateExtracted({ ...base, title: '親子で英語あそび' }, TODAY).ok, true);
 
   const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-excl-'));
