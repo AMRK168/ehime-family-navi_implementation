@@ -25,6 +25,8 @@ export interface CollectServices {
   setCallLimit(limit: number): void;
   /** 1回の実行の最長時間(ミリ秒)。 */
   maxRunMs: number;
+  /** 待つ(試し直しの前など)。省略すると本当に待つ。テストでは待たずに返すものを渡す。 */
+  sleep?(ms: number): Promise<void>;
 }
 
 function positiveInt(raw: string | undefined, fallback: number): number {
@@ -50,5 +52,6 @@ export function createServices(env: NodeJS.ProcessEnv = process.env): CollectSer
       gemini.callLimit = limit;
     },
     maxRunMs: DEFAULT_MAX_RUN_MS,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
 }

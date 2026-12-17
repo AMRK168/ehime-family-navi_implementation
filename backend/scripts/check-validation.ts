@@ -645,6 +645,52 @@ await check('出典から消えたものが半分を超えるときは、ペー�
   }
 });
 
+await check('runCollection: Gemini の混雑(503)などの一時的な失敗は、その回の最後に1回だけ試し直す / 一時的でない失敗は試し直さない', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-retry-'));
+  try {
+    const tables = createLocalTables(dir);
+    const mkSite = (siteId: string): SourceSite => ({
+      siteId, name: siteId, url: `https://example.jp/${siteId}`, fetchType: 'html', permissionType: 'public', permissionNote: '',
+      enabled: true, lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: `2026-11-0${siteId.length}T00:00:00Z`,
+    });
+    for (const id of ['ok', 'busy', 'down', 'badjs']) await tables.sourceSites.put(mkSite(id));
+    const tries = new Map<string, number>();
+    const slept: number[] = [];
+    let siteNow = '';
+    const services: CollectServices = {
+      fetchPage: async (url) => {
+        siteNow = url.split('/').pop()!;
+        return { url, contentType: 'text/html', body: `<p>本文 ${siteNow}</p>` };
+      },
+      extract: async () => {
+        const n = (tries.get(siteNow) ?? 0) + 1;
+        tries.set(siteNow, n);
+        if (siteNow === 'busy' && n === 1) throw new CollectError('extract', 'Gemini が HTTP 503 を返しました', 503, true);
+        if (siteNow === 'down') throw new CollectError('extract', 'Gemini が HTTP 503 を返しました', 503, true);
+        if (siteNow === 'badjs') throw new CollectError('extract', 'Gemini応答のJSON解析に失敗');
+        return [];
+      },
+      geocode: async () => null,
+      geminiCalls: () => [...tries.values()].reduce((a, b) => a + b, 0),
+      now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000,
+      setCallLimit: () => undefined,
+      maxRunMs: 60 * 60 * 1000,
+      sleep: async (ms) => { slept.push(ms); },
+    };
+    const run = await runCollection(tables, services);
+    assert.deepEqual(Object.fromEntries(tries), { ok: 1, busy: 2, down: 2, badjs: 1 });
+    assert.equal(slept.length, 1, '試し直しの前の待ちは1回だけ');
+    assert.deepEqual(run.retried?.map((r) => [r.siteId, r.ok]).sort(), [['busy', true], ['down', false]]);
+    assert.deepEqual([run.sitesSucceeded, run.sitesFailed, run.sitesProcessed], [2, 2, 4]);
+    assert.deepEqual(run.failures.map((f) => f.siteId).sort(), ['badjs', 'down']);
+    assert.equal((await tables.sourceSites.get('busy'))?.lastResult?.status, 'success');
+    assert.equal((await tables.sourceSites.get('down'))?.lastResult?.status, 'failed');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------- ログのサニタイズ ----------
 await check('ログ payload: 禁止キー(phone/tel/contact/email/name/address 等)を再帰的に除去', () => {
   const out = sanitizePayload({

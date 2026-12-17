@@ -137,7 +137,8 @@ export class GeminiClient {
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (err) {
-        throw new CollectError('extract', `Gemini呼び出しに失敗: ${errorMessage(err)}`);
+        // 通信の失敗・時間切れは一時的なものとして、その回の最後に試し直す。
+        throw new CollectError('extract', `Gemini呼び出しに失敗: ${errorMessage(err)}`, undefined, true);
       }
 
       if (res.ok) {
@@ -159,7 +160,8 @@ export class GeminiClient {
         continue;
       }
       const detail = text.slice(0, 300);
-      throw new CollectError('extract', `Gemini が HTTP ${res.status} を返しました: ${detail}`);
+      // 5xx(混雑 503 など)は、すぐの再試行で通らなくても、少し後なら通ることがある。
+      throw new CollectError('extract', `Gemini が HTTP ${res.status} を返しました: ${detail}`, res.status, isRetryable(res.status));
     }
   }
 }

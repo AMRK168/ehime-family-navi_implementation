@@ -341,6 +341,8 @@ export interface CollectionRun {
   coordinates?: { refreshed: number; cleared: number; filled: number; skipped: number };
   /** 事業者の権限の確認の結果(1年使われていない事業者の失効)。 */
   businesses?: { checked: number; revoked: number };
+  /** 一時的な失敗(Gemini の混雑など)で、その回の最後に試し直したサイトと結果。 */
+  retried?: { siteId: string; siteName: string; ok: boolean }[];
   /** 当日(JST)の Gemini 呼び出し上限と、この実行の開始前に使った回数。 */
   callBudget?: { limit: number; usedBefore: number };
 }

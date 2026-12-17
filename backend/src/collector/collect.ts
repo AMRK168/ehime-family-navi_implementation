@@ -20,6 +20,8 @@ async function callsUsedToday(tables: Tables, today: string): Promise<number> {
 
 /** 短時間の上限(rate)がこの回数続いたら、実行全体を止める。 */
 const MAX_CONSECUTIVE_RATE_LIMITS = 3;
+/** 一時的な失敗のサイトを試し直す前に待つ時間(混雑が収まるのを待つ)。 */
+const RETRY_DELAY_MS = 30_000;
 
 /**
  * 収集の間隔(優先度)に達した enabled サイトを、優先度の高い順に処理する。
@@ -47,6 +49,7 @@ export async function runCollection(tables: Tables, services: CollectServices): 
     deferred: [],
     sitesNotDue: 0,
     stoppedReason: null,
+    retried: [],
   };
 
   const defer = async (site: SourceSite, reason: string): Promise<void> => {
@@ -71,7 +74,16 @@ export async function runCollection(tables: Tables, services: CollectServices): 
 
     let stopReason: string | null = null;
     let rateStreak = 0;
-    for (const site of due) {
+    // 一時的な失敗(Gemini の混雑など)のサイトは、その回の最後に1回だけ試し直す。上限(予算)はそのまま効く。
+    const queue = due.map((site) => ({ site, retry: false }));
+    let waitedForRetry = false;
+    for (let qi = 0; qi < queue.length; qi++) {
+      const { site, retry } = queue[qi]!;
+      // 試し直しの前に1度だけ待つ(混雑が収まるのを待つ)。時間切れ・上限は下の判定でそのまま効く。
+      if (retry && !waitedForRetry && !stopReason) {
+        waitedForRetry = true;
+        await (services.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(RETRY_DELAY_MS);
+      }
       if (!stopReason && services.now().getTime() - startMs > services.maxRunMs) {
         stopReason = `実行時間が上限(${Math.round(services.maxRunMs / 60_000)}分)に達したため、残りは次回に回します`;
         run.stoppedReason = stopReason;
@@ -92,6 +104,7 @@ export async function runCollection(tables: Tables, services: CollectServices): 
         });
         run.sitesProcessed++;
         run.sitesSucceeded++;
+        if (retry) run.retried?.push({ siteId: site.siteId, siteName: site.name, ok: true });
         run.eventsAdded += result.eventsAdded ?? 0;
         run.eventsUpdated += result.eventsUpdated ?? 0;
       } catch (err) {
@@ -106,12 +119,18 @@ export async function runCollection(tables: Tables, services: CollectServices): 
           if (stopReason) run.stoppedReason = stopReason;
           continue;
         }
+        if (!retry && err instanceof CollectError && err.temporary) {
+          console.warn(`[collect] 一時的な失敗のため、最後にもう1回試します: ${site.name} ${errorMessage(err)}`);
+          queue.push({ site, retry: true });
+          continue;
+        }
         const failure: CollectionFailure = {
           siteId: site.siteId,
           siteName: site.name,
           stage: err instanceof CollectError ? err.stage : 'save',
           reason: errorMessage(err),
         };
+        if (retry) run.retried?.push({ siteId: site.siteId, siteName: site.name, ok: false });
         run.sitesProcessed++;
         run.sitesFailed++;
         run.failures.push(failure);

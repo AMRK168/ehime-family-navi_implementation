@@ -7,6 +7,8 @@ export class CollectError extends Error {
     message: string,
     /** 取得の失敗で、サーバーが返した HTTP ステータス(404 = ページが消えた、など)。 */
     readonly httpStatus?: number,
+    /** 一時的な失敗(Gemini の混雑 503 など)。その回の最後に1回だけ試し直す。 */
+    readonly temporary = false,
   ) {
     super(message);
     this.name = 'CollectError';
