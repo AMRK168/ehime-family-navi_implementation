@@ -1,14 +1,41 @@
 import { todayJst } from '../core/dates.js';
 import { newId } from '../core/ids.js';
 import type { Tables } from '../core/tables.js';
-import { addToStats, selectDue } from '../core/sourcePriority.js';
-import type { CollectionFailure, CollectionRun, SiteResult, SourceSite } from '../core/types.js';
+import { addToStats, expandPages, selectDue } from '../core/sourcePriority.js';
+import type { CollectionFailure, CollectionRun, PageState, SiteResult, SourceSite } from '../core/types.js';
 import { sweepBusinesses } from '../core/businessSweep.js';
 import { collectSite } from './collectSite.js';
 import { sweepCoordinates } from './coordinates.js';
 import { CollectError, errorMessage, QuotaExceededError } from './errors.js';
 import { EventIndex } from './eventStore.js';
 import type { CollectServices } from './services.js';
+
+/** 記録に出す名前(2ページ目からは「(nページ目)」を付ける)。 */
+function unitName(unit: SourceSite): string {
+  return (unit.page ?? 1) <= 1 ? unit.name : `${unit.name}(${unit.page}ページ目)`;
+}
+
+/**
+ * 収集の単位(サイトの1ページ)の結果を保存する。1ページ目はサイトの項目、2ページ目からは pageState に入れる。
+ * 同じ実行で同じサイトの複数ページを書くので、保存の直前に読み直す。
+ */
+async function saveUnit(
+  tables: Tables, unit: SourceSite, patch: Partial<Pick<SourceSite, 'lastCollectedAt' | 'lastContentHash' | 'stats'>> & { lastResult: SiteResult },
+): Promise<void> {
+  const { page: _drop, rootUrl: _root, ...current } = (await tables.sourceSites.get(unit.siteId)) ?? unit;
+  if ((unit.page ?? 1) <= 1) {
+    await tables.sourceSites.put({ ...current, ...patch });
+    return;
+  }
+  const key = String(unit.page);
+  const prev: PageState = current.pageState?.[key] ?? { lastCollectedAt: null, lastContentHash: null, lastResult: null };
+  const next: PageState = {
+    lastCollectedAt: patch.lastCollectedAt ?? prev.lastCollectedAt,
+    lastContentHash: patch.lastContentHash ?? prev.lastContentHash,
+    lastResult: patch.lastResult,
+  };
+  await tables.sourceSites.put({ ...current, pageState: { ...current.pageState, [key]: next } });
+}
 
 /** 当日(JST)に、これまでの実行で使った Gemini 呼び出し回数。手動の再実行で日次の枠を超えないために数える。 */
 async function callsUsedToday(tables: Tables, today: string): Promise<number> {
@@ -54,10 +81,10 @@ export async function runCollection(tables: Tables, services: CollectServices): 
 
   const defer = async (site: SourceSite, reason: string): Promise<void> => {
     run.sitesDeferred = (run.sitesDeferred ?? 0) + 1;
-    run.deferred?.push({ siteId: site.siteId, siteName: site.name, reason });
+    run.deferred?.push({ siteId: site.siteId, siteName: unitName(site), reason });
     console.warn(`[collect] 次回に延期: ${site.name} (${site.siteId}) ${reason}`);
     const deferred: SiteResult = { status: 'deferred', at: services.now().toISOString(), reason };
-    await tables.sourceSites.put({ ...site, lastResult: deferred }).catch((e: unknown) => {
+    await saveUnit(tables, site, { lastResult: deferred }).catch((e: unknown) => {
       console.error(`[collect] ${site.siteId} の延期結果を保存できませんでした: ${errorMessage(e)}`);
     });
   };
@@ -68,7 +95,8 @@ export async function runCollection(tables: Tables, services: CollectServices): 
     run.callBudget = { limit: services.dailyBudget, usedBefore };
 
     const enabled = (await tables.sourceSites.scan()).filter((s) => s.enabled);
-    const { due, notDue } = selectDue(enabled, today);
+    // ページ送りのあるサイトは、ページごとに間隔と順番を決める(後ろのページほど間隔を空ける)。
+    const { due, notDue } = selectDue(expandPages(enabled), today);
     run.sitesNotDue = notDue.length;
     const index = new EventIndex(await tables.events.scan());
 
@@ -95,12 +123,11 @@ export async function runCollection(tables: Tables, services: CollectServices): 
       try {
         const { result, hash, changed, valid } = await collectSite(site, tables, services, index, startMs + services.maxRunMs);
         rateStreak = 0;
-        await tables.sourceSites.put({
-          ...site,
+        await saveUnit(tables, site, {
           lastCollectedAt: result.at,
           lastResult: result,
           lastContentHash: hash,
-          stats: addToStats(site.stats, changed, valid),
+          ...((site.page ?? 1) <= 1 ? { stats: addToStats(site.stats, changed, valid) } : {}),
         });
         run.sitesProcessed++;
         run.sitesSucceeded++;
@@ -126,7 +153,7 @@ export async function runCollection(tables: Tables, services: CollectServices): 
         }
         const failure: CollectionFailure = {
           siteId: site.siteId,
-          siteName: site.name,
+          siteName: unitName(site),
           stage: err instanceof CollectError ? err.stage : 'save',
           reason: errorMessage(err),
         };
@@ -135,7 +162,7 @@ export async function runCollection(tables: Tables, services: CollectServices): 
         run.sitesFailed++;
         run.failures.push(failure);
         const failed: SiteResult = { status: 'failed', at: services.now().toISOString(), reason: `[${failure.stage}] ${failure.reason}` };
-        await tables.sourceSites.put({ ...site, lastResult: failed }).catch((e: unknown) => {
+        await saveUnit(tables, site, { lastResult: failed }).catch((e: unknown) => {
           console.error(`[collect] ${site.siteId} の失敗結果を保存できませんでした: ${errorMessage(e)}`);
         });
       }

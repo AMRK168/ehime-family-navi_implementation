@@ -12,7 +12,7 @@
     { "name": "新居浜市 イベントカレンダー", "url": "https://www.city.niihama.lg.jp/calendar/", "fetchType": "html", "priority": "top", "note": "県記載URL(soshiki/chiiki/event.html)が404のため、同一ドメインの代替。2026-11-10 の抽出テストでイベント4件を確認" },
     { "name": "西条市 イベント一覧", "url": "https://www.city.saijo.ehime.jp/soshiki/list5-1.html", "fetchType": "html", "priority": "top", "note": "県記載URL(soshiki/citypromo/event-annual.html)が404のため、公式トップの『イベントの一覧を見る』を代替に採用。月ごとのURL(event-annual12等)は期間が過ぎると古くなるため使わない" },
     { "name": "大洲市 イベント・行事", "url": "https://www.city.ozu.ehime.jp/soshiki/list6-1.html", "fetchType": "html", "priority": "high", "note": "県記載URL" },
-    { "name": "東温市 イベント・募集(RSS)", "url": "https://www.city.toon.ehime.jp/rss/10/list7.xml", "fetchType": "feed", "priority": "high", "note": "県のイベント列は空。公式トップにあるRSS(取得が最も安定)を採用" },
+    { "name": "東温市 イベントカレンダー", "url": "https://www.city.toon.ehime.jp/calendar/", "fetchType": "html", "priority": "high", "note": "県のイベント列は空。2026-12-17 に、開催日が載らない RSS(rss/10/list7.xml。0件だった)から、日付ごとに催しが載る市のカレンダーに変更" },
     { "name": "鬼北町 イベントカレンダー", "url": "https://www.town.kihoku.ehime.jp/calendar/", "fetchType": "html", "priority": "high", "note": "県記載URL。日付記載が多い" },
     { "name": "愛南町 観光物産・イベント情報", "url": "https://www.town.ainan.ehime.jp/kanko/list.html", "fetchType": "html", "priority": "high", "note": "県記載URL。robots.txt 制限なし" },
     { "name": "伊予市 イベントカレンダー", "url": "https://www.city.iyo.lg.jp/cgi-bin/event_cal_multi/calendar.cgi", "fetchType": "html", "priority": "high", "note": "県記載URL。本文が短い(約700字)ため、抽出できるか要観察" },

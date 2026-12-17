@@ -287,6 +287,8 @@ export interface SiteResult {
   eventsUpdated?: number;
   /** 同じ催しの重複として非公開にした件数。 */
   duplicatesHidden?: number;
+  /** 別の収集元・利用者の掲載にすでにあったので載せなかった件数。 */
+  crossSiteSkipped?: number;
   /** 出典で中止・掲載の終了が分かって、または除外の規則に当たって非公開にした件数。 */
   hiddenBySource?: { cancelled: number; removed: number; excluded?: number };
   /** 問い合わせ先の電話を探しに詳細ページを取得した件数と、番号が見つかった件数。 */
@@ -310,6 +312,28 @@ export interface SourceSite {
   lastResult: SiteResult | null;
   lastContentHash: string | null;
   createdAt: string;
+  /**
+   * ページ送り(2026-12-17)。1ページ目は url、2ページ目からは pattern の {n} をページ番号にした URL。
+   * 後ろのページほど間隔を空けて読む(sourcePriority.ts の pageIntervalDays)。
+   */
+  pagination?: SitePagination;
+  /** 2ページ目からの収集の状態(キーはページ番号)。1ページ目はサイトそのものの項目。 */
+  pageState?: Record<string, PageState>;
+  /** 収集の実行中だけ使う: 何ページ目か(保存しない)。 */
+  page?: number;
+  /** 収集の実行中だけ使う: ページ送りの単位で url を書き換えたときの、元の url(1ページ目。保存しない)。 */
+  rootUrl?: string;
+}
+export interface SitePagination {
+  /** 例: https://www.ehime-kirakira.com/event/page/{n}/ */
+  pattern: string;
+  /** 読む最後のページ(2〜20)。 */
+  maxPages: number;
+}
+export interface PageState {
+  lastCollectedAt: string | null;
+  lastContentHash: string | null;
+  lastResult: SiteResult | null;
 }
 
 export interface CollectionFailure {

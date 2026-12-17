@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { jstDateOf } from '../core/dates.js';
 import type { EventRecord, SourceSite } from '../core/types.js';
 import { coordsFields, type StoredCoords } from '../core/geo.js';
-import { dedupeKey, sameEventTitle, type ValidEvent } from './validate.js';
+import { dedupeKey, sameEventTitle, titleCore, type ValidEvent } from './validate.js';
 
 /** 決定的なID: evt_ + sha1(siteId|title|startDate) の先頭12桁。 */
 export function deterministicEventId(siteId: string, title: string, startDate: string): string {
@@ -16,27 +16,49 @@ export interface EventProbe {
   title: string;
   startDate: string;
   endDate: string;
-}
-
-/** 照合の結果。primary を更新し、others は primary の重複として非公開にする。 */
-export interface EventMatch {
-  primary: EventRecord;
-  others: EventRecord[];
+  /** 場所(無ければ収集元の名前)から決めた市町。サイトをまたいだ照合で、別の町の同じ名前の催しをまとめないために使う。 */
+  municipality?: string | null;
 }
 
 /**
- * 同じサイトの AI 収集で、同じ催しとみなすか。名前が同じか一方が他方を含み、
- * 開始日が同じか、複数日の催しで終了日が同じ。
- * 開催中の展示で AI が開始日を「今日」にしたり本当の開始日にしたりして、別のイベントが増えていた(2026-12-16)。
+ * 照合の結果。primary を更新し、others は primary の重複として非公開にする。
+ * crossSite = primary は別の収集元(または利用者の掲載)のもの。上書きせず、新しくも載せない(先に載せた収集元を残す)。
  */
-function sameCollected(e: EventRecord, p: EventProbe): boolean {
-  if (e.source !== 'ai_collected' || e.sourceSiteId !== p.siteId || !sameEventTitle(e.title, p.title)) return false;
+export interface EventMatch {
+  primary: EventRecord;
+  others: EventRecord[];
+  crossSite: boolean;
+}
+
+/** 日程が同じ催しか。1日だけの催しと期間の催しはまとめない(例: イルミネーションの期間と、その初日の打ち上げ花火)。 */
+function sameSchedule(e: EventRecord, p: EventProbe): boolean {
   const start = jstDateOf(e.startDate);
   const end = jstDateOf(e.endDate);
-  // 1日だけの催しと期間の催しはまとめない(例: イルミネーションの期間と、その初日の打ち上げ花火)。
   const multi = start !== end;
   if (multi !== (p.startDate !== p.endDate)) return false;
   return start === p.startDate || (multi && end === p.endDate);
+}
+
+/**
+ * 同じサイトの AI 収集で、同じ催しとみなすか。名前が同じか一方が他方を含み、日程が同じ。
+ * 開催中の展示で AI が開始日を「今日」にしたり本当の開始日にしたりして、別のイベントが増えていた(2026-12-16)。
+ */
+function sameCollected(e: EventRecord, p: EventProbe): boolean {
+  return e.source === 'ai_collected' && e.sourceSiteId === p.siteId && sameEventTitle(e.title, p.title) && sameSchedule(e, p);
+}
+
+/**
+ * 別の収集元(または利用者の掲載)で、同じ催しとみなすか(2026-12-17)。
+ * きらきらナビのように市町や施設の催しもまとめて載せるサイトを足すと、同じ催しが2件出るため。
+ * 日程が同じで、市町が両方分かって同じなら名前が同じか一方が他方を含む。どちらかの市町が分からなければ名前が同じときだけ。
+ * 市町が両方分かって違えば別の催し(どの町にもある「クリスマス会」などをまとめないため)。
+ */
+function sameAcrossSites(e: EventRecord, p: EventProbe): boolean {
+  if (e.sourceSiteId === p.siteId || e.sourceHidden?.reason === 'removed' || !sameSchedule(e, p)) return false;
+  const a = e.municipality ?? null;
+  const b = p.municipality ?? null;
+  if (a && b) return a === b && sameEventTitle(e.title, p.title);
+  return titleCore(e.title) === titleCore(p.title);
 }
 
 /**
@@ -57,16 +79,21 @@ export class EventIndex {
   }
 
   /**
-   * 収集した1件に当たる既存のイベント。名前+開始日が同じものを先に使い、無ければ同じサイトの同じ催し。
-   * 同じ催しが複数あれば、最後に更新したものを primary にする。
+   * 収集した1件に当たる既存のイベント。
+   * 1. 同じサイトの同じ催し(名前+開始日が同じもの、名前・開始日の揺れ)。複数あれば最後に更新したものを primary にする。
+   * 2. 無ければ、別の収集元・利用者の掲載の同じ催し(crossSite)。
    */
   match(p: EventProbe): EventMatch | undefined {
     const exact = this.find(p.title, p.startDate);
-    if (exact && exact.source !== 'ai_collected') return { primary: exact, others: [] };
-    const similar = [...this.all.values()].filter((e) => e !== exact && sameCollected(e, p));
-    const candidates = exact ? [exact, ...similar] : similar.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
-    const [primary, ...others] = candidates;
-    return primary ? { primary, others } : undefined;
+    if (exact && exact.source !== 'ai_collected') return { primary: exact, others: [], crossSite: true };
+    const exactHere = exact && exact.sourceSiteId === p.siteId ? exact : undefined;
+    const similar = [...this.all.values()].filter((e) => e !== exactHere && sameCollected(e, p));
+    const here = exactHere ? [exactHere, ...similar] : similar.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+    const [primary, ...others] = here;
+    if (primary) return { primary, others, crossSite: false };
+    const elsewhere = (exact && sameAcrossSites(exact, p) ? exact : undefined)
+      ?? [...this.all.values()].find((e) => sameAcrossSites(e, p));
+    return elsewhere ? { primary: elsewhere, others: [], crossSite: true } : undefined;
   }
 
   /** そのサイトの AI 収集のイベント(重複として非公開にしたものを除く)。 */

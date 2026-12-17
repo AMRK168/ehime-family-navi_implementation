@@ -38,8 +38,46 @@ export function daysSinceCollected(site: Pick<SourceSite, 'lastCollectedAt'>, to
   return dayDiff(today, todayJst(new Date(site.lastCollectedAt)));
 }
 
-export function isDue(site: Pick<SourceSite, 'priority' | 'lastCollectedAt'>, today: string): boolean {
-  return daysSinceCollected(site, today) >= PRIORITY_INTERVAL_DAYS[priorityOf(site)];
+/** ページの収集間隔の上限(日)。 */
+export const MAX_PAGE_INTERVAL_DAYS = 14;
+
+/**
+ * n ページ目の収集間隔(日)。サイトの間隔 × n(上限14日)。
+ * 一覧は開催日の近い順に並ぶことが多いので、近い催しが載る前のページほど頻繁に読む。
+ * 例: top(毎日)のサイトは 1ページ目 毎日・2ページ目 2日ごと・9ページ目 9日ごと(9ページで1日平均 約2.8回)。
+ */
+export function pageIntervalDays(site: Pick<SourceSite, 'priority'>, page: number): number {
+  const base = PRIORITY_INTERVAL_DAYS[priorityOf(site)];
+  return page <= 1 ? base : Math.min(MAX_PAGE_INTERVAL_DAYS, base * page);
+}
+
+export function isDue(site: Pick<SourceSite, 'priority' | 'lastCollectedAt' | 'page'>, today: string): boolean {
+  return daysSinceCollected(site, today) >= pageIntervalDays(site, site.page ?? 1);
+}
+
+/** n ページ目の URL。 */
+export function pageUrl(site: Pick<SourceSite, 'url' | 'pagination'>, page: number): string {
+  return page <= 1 || !site.pagination ? site.url : site.pagination.pattern.replace('{n}', String(page));
+}
+
+/**
+ * ページ送りのあるサイトを、ページごとの収集の単位に分ける(2ページ目からはサイトの写しに URL と状態を入れる)。
+ * siteId はサイトのまま(イベントの sourceSiteId はサイト単位)。
+ */
+export function expandPages(sites: SourceSite[]): SourceSite[] {
+  const out: SourceSite[] = [];
+  for (const s of sites) {
+    out.push({ ...s, page: 1 });
+    if (!s.pagination) continue;
+    for (let n = 2; n <= s.pagination.maxPages; n++) {
+      const st = s.pageState?.[String(n)];
+      out.push({
+        ...s, page: n, url: pageUrl(s, n), rootUrl: s.url,
+        lastCollectedAt: st?.lastCollectedAt ?? null, lastContentHash: st?.lastContentHash ?? null, lastResult: st?.lastResult ?? null,
+      });
+    }
+  }
+  return out;
 }
 
 export interface Selection {
@@ -61,9 +99,13 @@ export function selectDue(sites: SourceSite[], today: string): Selection {
   const NEVER = 1_000_000;
   const overdue = (s: SourceSite) => {
     const days = daysSinceCollected(s, today);
-    return (Number.isFinite(days) ? days : NEVER) - PRIORITY_INTERVAL_DAYS[priorityOf(s)];
+    return (Number.isFinite(days) ? days : NEVER) - pageIntervalDays(s, s.page ?? 1);
   };
+  // 呼び出しの上限に当たったときに大事なものから読むため、間隔の短い(=優先度の高いサイトの前のページ)順にする。
+  // ページ送りの無いサイトは今まで通り 優先度の順。
   due.sort((a, b) => {
+    const byInterval = pageIntervalDays(a, a.page ?? 1) - pageIntervalDays(b, b.page ?? 1);
+    if (byInterval !== 0) return byInterval;
     const byRank = RANK[priorityOf(a)] - RANK[priorityOf(b)];
     if (byRank !== 0) return byRank;
     const byOverdue = overdue(b) - overdue(a);

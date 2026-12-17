@@ -20,6 +20,7 @@ import type { CollectServices } from '../src/collector/services.js';
 import { dedupeKey, sameEventTitle, titleCore, validateAll, validateExtracted } from '../src/collector/validate.js';
 import { createPageFetcher } from '../src/collector/fetchPage.js';
 import { isOpenDay, nextOpenDay, parseClosedDates, parseHours } from '../src/core/schedule.js';
+import { expandPages, pageIntervalDays, selectDue } from '../src/core/sourcePriority.js';
 import { normalizeLegacyDraft } from '../src/core/handlers/admin.js';
 import { normalizePhone, phoneAppearsIn } from '../src/core/phone.js';
 import { expandOpenDates, parseRecurrence, recurrenceLabel, requireOpenDates } from '../src/core/recurrence.js';
@@ -679,6 +680,117 @@ await check('外国籍の方向けの催し(日本語教室など)は除外し�
     assert.equal((await tables.events.get('x_jp'))?.sourceHidden?.reason, 'excluded');
     assert.equal((await tables.events.get('x_ok'))?.sourceHidden, undefined);
     assert.equal((await tables.sourceSites.get('sx'))?.lastResult?.status, 'skipped_unchanged');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('ページ送り: 後ろのページほど間隔を空け、間隔の短い順に読む。2ページ目からの状態は pageState に残る', async () => {
+  const kira: SourceSite = {
+    siteId: 'sk', name: 'きらきらナビ', url: 'https://example.jp/event/', fetchType: 'html', permissionType: 'public', permissionNote: '',
+    enabled: true, priority: 'top', lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: '2026-11-01T00:00:00Z',
+    pagination: { pattern: 'https://example.jp/event/page/{n}/', maxPages: 4 },
+  };
+  const town: SourceSite = { ...kira, siteId: 'st', name: '町', url: 'https://example.jp/town/', priority: 'high', pagination: undefined, createdAt: '2026-10-01T00:00:00Z' };
+  assert.deepEqual([1, 2, 3, 4, 20].map((n) => pageIntervalDays(kira, n)), [1, 2, 3, 4, 14]);
+  assert.equal(pageIntervalDays(town, 3), 12);
+  const order = selectDue(expandPages([kira, town]), '2026-11-20').due.map((u) => `${u.siteId}:${u.page}`);
+  assert.deepEqual(order, ['sk:1', 'sk:2', 'sk:3', 'sk:4', 'st:1'], '間隔の短い順(top の4ページ目(4日)と high の1ページ目(4日)は優先度の順)');
+
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-page-'));
+  try {
+    const tables = createLocalTables(dir);
+    await tables.sourceSites.put(kira);
+    const fetched: string[] = [];
+    const services: CollectServices = {
+      fetchPage: async (url) => {
+        fetched.push(url);
+        const n = url.match(/page\/(\d)\//)?.[1] ?? '1';
+        return { url, contentType: 'text/html', body: `<p>本文</p><p>${n}ページ目の催し 子ども${n}号まつり</p>` };
+      },
+      extract: async (text) => {
+        const n = text.match(/(\d)ページ目/)?.[1] ?? '1';
+        return [{ isEvent: true, eventType: 'festival', title: `子ども${n}号まつり`, startDate: '2026-12-1' + n, endDate: '2026-12-1' + n, locationName: '', description: '', confidence: 0.9 }];
+      },
+      geocode: async () => null, geminiCalls: () => fetched.length, now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000, setCallLimit: () => undefined, maxRunMs: 60 * 60 * 1000, sleep: async () => undefined,
+    };
+    const run = await runCollection(tables, services);
+    assert.equal(run.eventsAdded, 4);
+    const saved = (await tables.sourceSites.get('sk'))!;
+    assert.deepEqual(Object.keys(saved.pageState ?? {}).sort(), ['2', '3', '4']);
+    assert.ok(saved.pageState?.['3']?.lastContentHash && saved.lastContentHash && saved.page === undefined);
+    // 翌日は1ページ目だけ(2ページ目は2日ごと)。ページの中身が同じなら AI を呼ばない
+    fetched.length = 0;
+    await runCollection(tables, { ...services, now: () => new Date('2026-11-21T03:00:00Z') });
+    assert.deepEqual(fetched, ['https://example.jp/event/']);
+    // 2ページ目に無いだけでは隠さない(催しはページの間を移るため)
+    assert.ok((await tables.events.scan()).every((e) => !e.sourceHidden));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('サイトをまたぐ重複: 同じ市町・同じ日程で名前が同じか含むなら、後から来た収集元は載せない。別の町の同じ名前はまとめない。中止は別の収集元にも効く', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-cross-'));
+  try {
+    const tables = createLocalTables(dir);
+    const mkSite = (siteId: string, name: string): SourceSite => ({
+      siteId, name, url: `https://example.jp/${siteId}`, fetchType: 'html', permissionType: 'public', permissionNote: '',
+      enabled: true, lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: '2026-11-01T00:00:00Z',
+    });
+    await tables.sourceSites.put(mkSite('kira', 'きらきらナビ'));
+    const ev = (eventId: string, siteId: string, title: string, municipality: string | undefined, start: string): EventRecord => ({
+      eventId, title, description: null, locationName: null, latitude: null, longitude: null, startDate: start, endDate: start, category: 'other',
+      imageKey: null, imageUrl: null, source: 'ai_collected', sourceSiteId: siteId, sourceUrl: `https://example.jp/${siteId}`, displayDeadline: start,
+      completeness: 'partial', missingFields: [], createdAt: '2026-11-10T00:00:00Z', ...(municipality ? { municipality } : {}),
+    });
+    await tables.events.put(ev('n1', 'niihama', '喜光地未来づくり土曜夜市', 'niihama', '2026-12-19'));
+    await tables.events.put(ev('m1', 'matsuyama', 'クリスマス会', 'matsuyama', '2026-12-20'));
+    await tables.events.put(ev('u1', 'uwajima', 'キャンディサーカス愛媛公演', 'uwajima', '2026-12-26'));
+    await tables.events.put({ ...ev('biz', 'x', 'あおぞらマルシェ', 'iyo', '2026-12-27'), source: 'user_submitted', sourceSiteId: null });
+    const c = (title: string, start: string, locationName: string, cancelled = false) =>
+      ({ isEvent: true, eventType: 'other', title, startDate: start, endDate: start, locationName, description: '', confidence: 0.9, cancelled });
+    const services: CollectServices = {
+      fetchPage: async (url) => ({ url, contentType: 'text/html', body: '<p>本文</p><p>一覧</p>' }),
+      extract: async () => [
+        c('【新居浜市】喜光地未来づくり土曜夜市', '2026-12-19', '新居浜市：喜光地商店街'), // 同じ催し → 載せない
+        c('クリスマス会', '2026-12-20', '今治市：児童館'), // 別の町 → 載せる
+        c('キャンディサーカス愛媛公演', '2026-12-26', '宇和島市', true), // 中止の告知 → 宇和島市の方を隠す
+        c('あおぞらマルシェ', '2026-12-27', ''), // 利用者の掲載と同じ → 載せない
+      ],
+      geocode: async () => null, geminiCalls: () => 1, now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000, setCallLimit: () => undefined, maxRunMs: 60 * 60 * 1000, sleep: async () => undefined,
+    };
+    const run = await runCollection(tables, services);
+    const all = await tables.events.scan();
+    assert.equal(run.eventsAdded, 1);
+    assert.deepEqual(all.filter((e) => e.sourceSiteId === 'kira').map((e) => e.title), ['クリスマス会']);
+    assert.equal((await tables.events.get('u1'))?.sourceHidden?.reason, 'cancelled');
+    assert.equal((await tables.events.get('n1'))?.sourceSiteId, 'niihama', '先に載せた収集元を上書きしてしまった');
+    assert.equal((await tables.sourceSites.get('kira'))?.lastResult?.crossSiteSkipped, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('収集元の API: ページ送りは {n} を1つ含む同じホストの URL・2〜20ページだけ。null で外す', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-site-api-'));
+  try {
+    const rt = await createLocalRuntime({ LOCAL_DATA_DIR: dir, ADMIN_API_KEY: 'k' });
+    const call = (method: string, path: string, body: unknown) =>
+      handle({ method, path, query: {}, headers: { 'x-admin-key': 'k' }, body: JSON.stringify(body) }, rt.deps);
+    const base = { name: 'n', url: 'https://example.jp/event/', fetchType: 'html', permissionType: 'public' };
+    assert.equal((await call('POST', '/admin/source-sites', { ...base, pagination: { pattern: 'https://example.jp/event/page/2/', maxPages: 3 } })).status, 400);
+    assert.equal((await call('POST', '/admin/source-sites', { ...base, pagination: { pattern: 'https://other.jp/event/page/{n}/', maxPages: 3 } })).status, 400);
+    assert.equal((await call('POST', '/admin/source-sites', { ...base, pagination: { pattern: 'https://example.jp/event/page/{n}/', maxPages: 21 } })).status, 400);
+    const ok = await call('POST', '/admin/source-sites', { ...base, pagination: { pattern: 'https://example.jp/event/page/{n}/', maxPages: 9 } });
+    assert.equal(ok.status, 201);
+    const id = (typeof ok.body === 'string' ? JSON.parse(ok.body) : ok.body).data.siteId as string;
+    await rt.deps.tables.sourceSites.put({ ...(await rt.deps.tables.sourceSites.get(id))!, pageState: { '2': { lastCollectedAt: null, lastContentHash: 'h', lastResult: null } } });
+    assert.equal((await call('PUT', `/admin/source-sites/${id}`, { pagination: null })).status, 200);
+    const after = await rt.deps.tables.sourceSites.get(id);
+    assert.ok(after && !after.pagination && !after.pageState);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

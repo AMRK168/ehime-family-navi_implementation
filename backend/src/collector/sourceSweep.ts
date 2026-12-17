@@ -2,7 +2,7 @@ import { jstDateOf, todayJst } from '../core/dates.js';
 import type { Tables } from '../core/tables.js';
 import type { EventRecord, SourceHiddenReason, SourceSite } from '../core/types.js';
 import { saysCancelled, withoutCancelWords } from './cancelWords.js';
-import { inspectDetail, isDetailUrl, save, type DetailContext } from './detailPages.js';
+import { detailDue, inspectDetail, isDetailUrl, save, type DetailContext } from './detailPages.js';
 import type { EventIndex } from './eventStore.js';
 import { excludedByTitle, titleCore } from './validate.js';
 
@@ -73,6 +73,9 @@ export async function sweepSite(
 ): Promise<{ cancelled: number; removed: number }> {
   const today = todayJst(now);
   const lines = listLines(listText);
+  // ページ送りのあるサイトは、1回に1ページしか読まず、催しはページの間を移る。
+  // 「このページに無い」は消えたことにならないので、詳細ページで確かめられたもの(404・中止)だけを隠す。
+  const partial = site.pagination !== undefined;
   const live = index.collectedBy(site.siteId).filter((e) => !touched.has(e.eventId) && !e.sourceHidden && (jstDateOf(e.endDate) ?? '') >= today);
   const decisions: { e: EventRecord; reason: SourceHiddenReason; at: string; checkedAt?: string }[] = [];
   const at = now.toISOString();
@@ -84,9 +87,10 @@ export async function sweepSite(
       continue;
     }
     if (!isDetailUrl(e.sourceUrl, site)) {
-      decisions.push({ e, reason: 'removed', at });
+      if (!partial) decisions.push({ e, reason: 'removed', at });
       continue;
     }
+    if (partial && !detailDue(e, true, now)) continue;
     const r = await inspectDetail(e.sourceUrl, e.title, d);
     if (r.kind === 'hidden') decisions.push({ e, reason: r.reason, at: r.at, checkedAt: r.at });
   }

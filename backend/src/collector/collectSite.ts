@@ -6,7 +6,9 @@ import { phoneAppearsIn } from '../core/phone.js';
 import type { Tables } from '../core/tables.js';
 import type { EventRecord, SiteResult, SourceSite } from '../core/types.js';
 import { withoutCancelWords } from './cancelWords.js';
-import { detailDue, inspectDetail, isDetailUrl, newDetailContext, refreshDetails, save, type DetailContext } from './detailPages.js';
+import {
+  detailDue, inspectDetail, isDetailUrl, isListPage, listRootUrl, newDetailContext, refreshDetails, save, type DetailContext,
+} from './detailPages.js';
 import { CollectError } from './errors.js';
 import { buildCollectedEvent, type EventIndex } from './eventStore.js';
 import type { CollectServices } from './services.js';
@@ -28,8 +30,8 @@ export interface SiteOutcome {
 /** 詳細URLは http(s) で、(AI抽出の場合)入力テキストに実在するものだけ採用。無ければ収集元サイトのURL。 */
 function resolveSourceUrl(valid: ValidEvent, site: SourceSite, urlSource: string | null): string {
   const url = valid.sourceDetailUrl;
-  if (url && /^https?:\/\//i.test(url) && (urlSource === null || urlSource.includes(url))) return url;
-  return site.url;
+  if (url && /^https?:\/\//i.test(url) && (urlSource === null || urlSource.includes(url)) && !isListPage(url, site)) return url;
+  return listRootUrl(site);
 }
 
 /** 電話番号は(AI抽出の場合)本文に実際に書かれているものだけ採用。iCal は配信元の値なのでそのまま。 */
@@ -141,11 +143,25 @@ export async function collectSite(
   let added = 0;
   let updated = 0;
   let duplicatesHidden = 0;
+  let crossSiteSkipped = 0;
   for (const valid of accepted) {
-    const match = index.match({ siteId: site.siteId, title: withoutCancelWords(valid.title), startDate: valid.startDate, endDate: valid.endDate });
+    const municipality = municipalityFromText(valid.locationName ?? '') ?? municipalityFromText(site.name);
+    const match = index.match({
+      siteId: site.siteId, title: withoutCancelWords(valid.title), startDate: valid.startDate, endDate: valid.endDate, municipality,
+    });
+    // 別の収集元・利用者の掲載にすでにある催しは、上書きも追加もしない(先に載せた方を残す。利用者の掲載は運営が承認したもの)。
+    if (match?.crossSite) {
+      // ただし中止・延期の告知は、別の収集元のイベントにも効かせる(利用者の掲載は掲載者が取り下げる)。
+      const other = match.primary;
+      if (valid.cancelled && other.source === 'ai_collected' && !other.sourceHidden) {
+        await save(tables, index, { ...other, sourceHidden: { reason: 'cancelled', at }, updatedAt: at });
+        hidden.cancelled++;
+      } else {
+        crossSiteSkipped++;
+      }
+      continue;
+    }
     const existing = match?.primary;
-    // 運営承認済みのユーザー掲載は、収集で上書きしない。
-    if (existing && existing.source !== 'ai_collected') continue;
     if (valid.cancelled) {
       // 中止・延期の告知。新しくは載せず、同じ催しがあれば隠す。
       for (const e of existing ? [existing, ...(match?.others ?? [])] : []) {
@@ -195,6 +211,7 @@ export async function collectSite(
       eventsAdded: added,
       eventsUpdated: updated,
       ...(duplicatesHidden > 0 ? { duplicatesHidden } : {}),
+      ...(crossSiteSkipped > 0 ? { crossSiteSkipped } : {}),
       ...(hidden.cancelled + hidden.removed + hidden.excluded > 0 ? { hiddenBySource: hidden } : {}),
       ...(d && d.fetched > 0 ? { detailPages: { fetched: d.fetched, phones: d.phones } } : {}),
       ...(rejected.length > 0 ? { reason: summarizeRejections(rejected) } : {}),

@@ -28,9 +28,23 @@ const DETAIL_DEADLINE_MARGIN_MS = 90_000;
 /** 見出しとして中止・延期を探す行の長さの上限(本文の長い段落は見ない)。 */
 const HEADING_MAX_CHARS = 150;
 
+/** 一覧のページ(1ページ目と、ページ送りの各ページ)か。 */
+export function isListPage(url: string, site: SourceSite): boolean {
+  if (url === site.url || url === listRootUrl(site)) return true;
+  const p = site.pagination?.pattern;
+  if (!p) return false;
+  const [head, tail] = p.split('{n}') as [string, string];
+  return url.startsWith(head) && url.endsWith(tail) && /^\d+$/.test(url.slice(head.length, url.length - tail.length));
+}
+
+/** そのサイトの一覧の1ページ目(ページ送りの各ページを読んでいても、出典はこちらにする。ページの中身は日々ずれるため)。 */
+export function listRootUrl(site: SourceSite): string {
+  return site.rootUrl ?? site.url;
+}
+
 /** 詳細ページとして取りに行ってよい URL か。収集元と同じホストで、一覧のページそのものでないこと。 */
 export function isDetailUrl(url: string | null, site: SourceSite): url is string {
-  if (!url || url === site.url) return false;
+  if (!url || isListPage(url, site)) return false;
   try {
     return new URL(url).host === new URL(site.url).host;
   } catch {

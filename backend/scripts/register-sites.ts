@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createLocalTables } from '../src/adapters/local/fileTable.js';
 import { SOURCE_FETCH_TYPES, SOURCE_PERMISSION_TYPES, SOURCE_PRIORITIES } from '../src/core/constants.js';
-import type { FetchType, PermissionType, SourcePriority, SourceSite } from '../src/core/types.js';
+import type { FetchType, PermissionType, SitePagination, SourcePriority, SourceSite } from '../src/core/types.js';
 
 interface Entry {
   name: string;
@@ -20,6 +20,8 @@ interface Entry {
   permissionNote: string;
   priority: SourcePriority;
   enabled: boolean;
+  /** ページ送り(任意)。 */
+  pagination?: SitePagination;
 }
 
 function arg(name: string): string | undefined {
@@ -45,6 +47,7 @@ function loadEntries(file: string): Entry[] {
       permissionNote: (s.permissionNote ?? note).slice(0, 1000),
       priority: (s.priority ?? defaults.priority ?? 'standard') as SourcePriority,
       enabled: s.enabled ?? defaults.enabled ?? true,
+      ...(s.pagination ? { pagination: s.pagination } : {}),
     };
     const where = `sites[${i}] (${e.name || e.url})`;
     if (!e.name || !/^https?:\/\//.test(e.url)) throw new Error(`${where}: name と http(s) の url が必要です`);
@@ -73,6 +76,7 @@ async function registerLocal(entries: Entry[], dryRun: boolean): Promise<void> {
       }),
       name: e.name, url: e.url, fetchType: e.fetchType, permissionType: e.permissionType,
       permissionNote: e.permissionNote, priority: e.priority,
+      ...(e.pagination ? { pagination: e.pagination } : {}),
     };
     console.log(`${current ? '更新' : '追加'}  [${e.priority.padEnd(8)}] ${e.name}  ${e.url}`);
     if (!dryRun) await tables.sourceSites.put(site);
