@@ -1,6 +1,7 @@
 import { isRealDate } from '../core/dates.js';
 import { normalizePhone } from '../core/phone.js';
 import type { Completeness } from '../core/types.js';
+import { saysCancelled } from './cancelWords.js';
 
 // backend_spec 8.5.7 ④ サーバー側の二重検証。AIが isEvent=true と言っても鵜呑みにしない。
 // すべて純粋関数(ネットワーク・時刻・乱数に依存しない。今日の日付は引数で受ける)。
@@ -20,6 +21,7 @@ export interface ExtractedCandidate {
   confidence: number;
   sourceDetailUrl?: string;
   contactPhone?: string;
+  cancelled?: boolean;
 }
 
 export interface ValidEvent {
@@ -32,6 +34,8 @@ export interface ValidEvent {
   sourceDetailUrl: string | null;
   /** 問い合わせ先の電話番号(形を整えたもの)。本文に書かれているかは collect.ts で確かめる。 */
   contactPhone: string | null;
+  /** 中止・延期の告知(AI の cancelled か、名前に「中止」「延期」)。保存せず、既存のイベントを隠すのに使う。 */
+  cancelled: boolean;
   completeness: Completeness;
   missingFields: string[];
 }
@@ -123,6 +127,7 @@ export function validateExtracted(raw: unknown, today: string): ValidationResult
       category: KNOWN_CATEGORIES.includes(eventType) ? eventType : 'other',
       sourceDetailUrl: str(o.sourceDetailUrl) || null,
       contactPhone: normalizePhone(str(o.contactPhone)),
+      cancelled: o.cancelled === true || saysCancelled(title),
       completeness: missingFields.length === 0 ? 'full' : 'partial',
       missingFields,
     },

@@ -31,7 +31,12 @@ export interface DataTablesProps {
   removalPolicy: RemovalPolicy;
 }
 
-/** DynamoDB 全テーブル。オンデマンド課金、PITR は無効(コスト優先。バックアップは取らない)。 */
+/**
+ * DynamoDB 全テーブル。オンデマンド課金。
+ * PITR(35日前までの任意の時点に戻せる自動バックアップ)は有効(2026-12-16)。
+ * 費用は保存量に比例(シドニーで約0.22USD/GB・月)。全テーブルで数MBのため月1円未満の見込み。
+ * 請求は既存の月の予算アラート(BillingAlert)で見張る。
+ */
 export class DataTables extends Construct {
   public readonly tables: Record<TableKey, dynamodb.Table>;
   /** キー名 → 実際のテーブル名(Outputs 用)。 */
@@ -50,7 +55,8 @@ export class DataTables extends Construct {
         partitionKey: { name: def.pk, type: dynamodb.AttributeType.STRING },
         sortKey: def.sk ? { name: def.sk, type: dynamodb.AttributeType.STRING } : undefined,
         billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-        // PITR 無効(既定)。有効にすると保存量に応じた課金が発生する。
+        // 費用は保存量だけで決まり、戻せる期間を短くしても安くならないため既定の35日。
+        pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
         // removalPolicy: RETAIN なら stack を消してもテーブルが残る(再デプロイ時は同名で衝突するため
         // 手動削除か tablePrefix 変更が必要)。DESTROY なら cdk destroy でデータごと消える。
         // 選択は -c removalPolicy=retain|destroy(既定 retain)。

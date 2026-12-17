@@ -13,7 +13,16 @@ export function isExpired(e: EventRecord, today: string = todayJst()): boolean {
 /** 一般ユーザーに見せてよい状態か。申請中・承認待ち・取り下げ・掲載期間切れ・事業者の停止中・収集の重複は見せない。 */
 export function isPublished(e: EventRecord): boolean {
   const status = e.submissionStatus === undefined || e.submissionStatus === 'published';
-  return status && !e.businessSuspended && !e.duplicateOf && !isExpired(e);
+  return status && !e.businessSuspended && !e.duplicateOf && !e.sourceHidden && !isExpired(e);
+}
+
+/**
+ * 予定に入れたイベントが見られなくなった理由(予定の一覧で知らせる)。公開中なら null。
+ * cancelled = 出典で中止・延期が分かった。ended = 取り下げ・掲載期間の終了・出典から消えた・事業者の停止など。
+ */
+export function unpublishedNotice(e: EventRecord): 'cancelled' | 'ended' | null {
+  if (isPublished(e)) return null;
+  return e.sourceHidden?.reason === 'cancelled' ? 'cancelled' : 'ended';
 }
 
 /**

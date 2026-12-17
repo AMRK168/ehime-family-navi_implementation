@@ -1,6 +1,6 @@
 import type { AuthedCtx } from '../context.js';
 import { eventSpan, isRealDate } from '../dates.js';
-import { isPublished } from '../eventView.js';
+import { isPublished, unpublishedNotice } from '../eventView.js';
 import { ApiError, badRequest, notFound, ok, type ApiResponse } from '../http.js';
 import { newId } from '../ids.js';
 import { isOpenDay } from '../schedule.js';
@@ -35,6 +35,8 @@ export async function list(c: AuthedCtx): Promise<ApiResponse> {
       createdAt: r.createdAt,
       // 予約の後に掲載者がお休みにした日・取り下げた掲載(business_listing_spec_v2.md 3.4)。利用者の連絡先は無いので、ここで知らせる。
       dayClosed: e !== undefined && (!isPublished(e) || !isOpenDay(e, r.reservedDate)),
+      // イベントそのものが見られなくなった理由(cancelled = 中止、ended = 掲載の終了)。公開中なら null。
+      eventNotice: e === undefined ? 'ended' : unpublishedNotice(e),
     };
   }));
 }

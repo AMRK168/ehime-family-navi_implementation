@@ -88,7 +88,7 @@ export function createPageFetcher(userAgent: string, fetchImpl: typeof fetch = f
     } catch (err) {
       throw new CollectError('fetch', `取得に失敗しました: ${errorMessage(err)}`);
     }
-    if (!res.ok) throw new CollectError('fetch', `HTTP ${res.status} が返りました`);
+    if (!res.ok) throw new CollectError('fetch', `HTTP ${res.status} が返りました`, res.status);
     if (Number(res.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) throw new CollectError('fetch', 'ページが大きすぎます');
     // 本文の受信中にも時間切れになる(応答の開始は早くても送信が遅いサイトがある)。取得の失敗として扱う。
     let bytes: Uint8Array;

@@ -5,6 +5,8 @@ export class CollectError extends Error {
   constructor(
     readonly stage: CollectionFailure['stage'],
     message: string,
+    /** 取得の失敗で、サーバーが返した HTTP ステータス(404 = ページが消えた、など)。 */
+    readonly httpStatus?: number,
   ) {
     super(message);
     this.name = 'CollectError';

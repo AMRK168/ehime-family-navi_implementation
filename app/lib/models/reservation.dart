@@ -10,6 +10,7 @@ class Reservation {
     required this.status,
     this.createdAt,
     this.dayClosed = false,
+    this.eventNotice,
   });
 
   final String reservationId;
@@ -26,6 +27,9 @@ class Reservation {
   /// 予約の後に、主催者がその日をお休みにした・掲載を取り下げたとき true。
   final bool dayClosed;
 
+  /// イベントそのものが見られなくなった理由。`cancelled`(出典で中止・延期)/ `ended`(掲載の終了)。公開中は null。
+  final String? eventNotice;
+
   bool get isActive => status == 'active';
 
   factory Reservation.fromJson(Map<String, dynamic> json) => Reservation(
@@ -36,6 +40,7 @@ class Reservation {
     status: json['status'] as String? ?? 'active',
     createdAt: parseDateTime(json['createdAt']),
     dayClosed: json['dayClosed'] as bool? ?? false,
+    eventNotice: json['eventNotice'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -46,6 +51,7 @@ class Reservation {
     'status': status,
     'createdAt': toApiDateTime(createdAt),
     'dayClosed': dayClosed,
+    'eventNotice': eventNotice,
   };
 }
 

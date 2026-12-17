@@ -28,6 +28,19 @@ class ReservationTile extends StatelessWidget {
   /// 予約の後に主催者がその日をお休みにした(または掲載を取り下げた)ときの案内。
   static const String dayClosedMessage = 'この日はお休みになりました。主催者にご確認ください';
 
+  /// 出典で中止・延期が分かったとき。
+  static const String cancelledMessage = 'このイベントは中止(または延期)になりました';
+
+  /// 掲載が終わった(取り下げ・出典から消えたなど)とき。
+  static const String endedMessage = 'このイベントの掲載は終わりました。主催者にご確認ください';
+
+  /// 予定に出す注意。中止・掲載の終了を、お休みより先に出す。無ければ null。
+  String? get notice => switch (reservation.eventNotice) {
+    'cancelled' => cancelledMessage,
+    'ended' => endedMessage,
+    _ => reservation.dayClosed ? dayClosedMessage : null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final title = reservation.eventTitle.isEmpty
@@ -58,10 +71,10 @@ class ReservationTile extends StatelessWidget {
                       formatDateJa(reservation.reservedDate),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (reservation.dayClosed) ...[
+                    if (notice case final message?) ...[
                       const SizedBox(height: 4),
                       Text(
-                        dayClosedMessage,
+                        message,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.error,
                           fontWeight: FontWeight.w700,

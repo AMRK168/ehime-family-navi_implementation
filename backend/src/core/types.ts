@@ -6,6 +6,8 @@ import type { Hours } from './schedule.js';
 export type { PriceBand, Hours, Recurrence };
 
 export type EventSource = 'ai_collected' | 'user_submitted';
+/** 出典で分かった非公開の理由。cancelled = 中止・延期、removed = 出典から消えた(ページが無い)。 */
+export type SourceHiddenReason = 'cancelled' | 'removed';
 export type Completeness = 'full' | 'partial';
 /** withdrawn = 掲載者が取り下げた(非公開)。掲載期間(expiresAt)の終了は状態を変えずに日付で判定する。 */
 export type EventPublishStatus = 'pending' | 'approved' | 'published' | 'withdrawn';
@@ -61,6 +63,11 @@ export interface EventRecord {
   detailCheckedAt?: string;
   /** AI 収集: 同じ催しの別のイベント(eventId)の重複として非公開にした。 */
   duplicateOf?: string;
+  /**
+   * AI 収集: 出典で中止(cancelled)・掲載の終了(removed)が分かったので非公開にした(2026-12-16)。
+   * 中止は戻さない。掲載の終了は、出典にまた載れば次の収集で外れる。
+   */
+  sourceHidden?: { reason: SourceHiddenReason; at: string };
   /** 掲載した事業者のホームページ(任意)。 */
   websiteUrl?: string | null;
   /** 市町の識別子(MUNICIPALITIES)。おすすめの「お住まいの市町」判定に使う。収集時は場所または収集元の名前から、承認時は場所から決める。 */
@@ -280,6 +287,8 @@ export interface SiteResult {
   eventsUpdated?: number;
   /** 同じ催しの重複として非公開にした件数。 */
   duplicatesHidden?: number;
+  /** 出典で中止・掲載の終了が分かって非公開にした件数。 */
+  hiddenBySource?: { cancelled: number; removed: number };
   /** 問い合わせ先の電話を探しに詳細ページを取得した件数と、番号が見つかった件数。 */
   detailPages?: { fetched: number; phones: number };
   reason?: string;

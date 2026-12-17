@@ -107,6 +107,37 @@ void main() {
     );
   });
 
+  testWidgets('予定の一覧: 中止・掲載の終了は、お休みより先にその案内を出す', (tester) async {
+    Reservation r(String id, String title, String? notice) => Reservation(
+      reservationId: id,
+      eventId: 'evt_$id',
+      eventTitle: title,
+      reservedDate: todayDate.add(const Duration(days: 3)),
+      status: 'active',
+      dayClosed: notice != null,
+      eventNotice: notice,
+    );
+    final h = await TestHarness.create(
+      overrides: [
+        reservationsProvider.overrideWith(
+          (ref) async => [r('c1', '中止の催し', 'cancelled'), r('c2', '終わった催し', 'ended')],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(h.app(const ReservationListScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text(ReservationTile.cancelledMessage), findsOneWidget);
+    expect(find.text(ReservationTile.endedMessage), findsOneWidget);
+    expect(find.text(ReservationTile.dayClosedMessage), findsNothing);
+  });
+
+  test('予定の JSON: eventNotice を読む(無ければ null)', () {
+    final base = {'reservationId': 'r', 'eventId': 'e', 'eventTitle': 't', 'reservedDate': '2026-12-20', 'status': 'active'};
+    expect(Reservation.fromJson({...base, 'eventNotice': 'cancelled'}).eventNotice, 'cancelled');
+    expect(Reservation.fromJson(base).eventNotice, isNull);
+  });
+
   testWidgets('予定の一覧: 「予定から外す」の確認 → cancel → reservation_cancelled', (tester) async {
     final fake = _FakeReservationRepository();
     final h = await TestHarness.create(

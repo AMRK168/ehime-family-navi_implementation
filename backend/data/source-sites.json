@@ -17,7 +17,7 @@
     { "name": "愛南町 観光物産・イベント情報", "url": "https://www.town.ainan.ehime.jp/kanko/list.html", "fetchType": "html", "priority": "high", "note": "県記載URL。robots.txt 制限なし" },
     { "name": "伊予市 イベントカレンダー", "url": "https://www.city.iyo.lg.jp/cgi-bin/event_cal_multi/calendar.cgi", "fetchType": "html", "priority": "high", "note": "県記載URL。本文が短い(約700字)ため、抽出できるか要観察" },
     { "name": "松前町 イベント情報", "url": "https://www.town.masaki.ehime.jp/life/4/25/", "fetchType": "html", "priority": "standard", "note": "県記載URL" },
-    { "name": "砥部町 イベントカレンダー", "url": "https://www.town.tobe.ehime.jp/calendar.html", "fetchType": "html", "priority": "standard", "note": "県記載URL(life/sub/12/28/)が404のため、公式トップのカレンダーを代替に採用" },
+    { "name": "砥部町 イベントカレンダー", "url": "https://www.town.tobe.ehime.jp/calendar.html", "fetchType": "html", "priority": "standard", "enabled": false, "note": "県記載URL(life/sub/12/28/)が404のため、公式トップのカレンダーを代替に採用。2026-12-16 停止: カレンダーは画面を開いてから読み込む作りで本文が取れず、プロジェクトオーナーが画面で確かめたところ催しも登録されていなかった" },
     { "name": "久万高原町 イベント一覧", "url": "https://www.kumakogen.jp/soshiki/list7-1.html", "fetchType": "html", "priority": "standard", "note": "県のイベント列は公式トップと同じURL。公式トップの『イベントの一覧を見る』を採用" },
     { "name": "西予市 イベントカレンダー", "url": "https://www.city.seiyo.ehime.jp/kakuka/seisaku_kikaku/seisakusuishin/ibennto/index.html", "fetchType": "html", "priority": "standard", "note": "県のイベント列は空。公式トップのイベントカレンダーを採用" },
     { "name": "内子町 イベント一覧", "url": "https://www.town.uchiko.ehime.jp/soshiki/list8-1.html", "fetchType": "html", "priority": "standard", "note": "県のイベント列は空。公式トップの『イベントの一覧』を採用" },

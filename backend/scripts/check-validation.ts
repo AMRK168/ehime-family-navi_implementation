@@ -17,7 +17,7 @@ import { pickMatchingCoordinate } from '../src/collector/geocode.js';
 import { htmlToText, MAX_TEXT_CHARS } from '../src/collector/htmlToText.js';
 import { isPathAllowed, parseRobots } from '../src/collector/robots.js';
 import type { CollectServices } from '../src/collector/services.js';
-import { dedupeKey, sameEventTitle, validateAll, validateExtracted } from '../src/collector/validate.js';
+import { dedupeKey, sameEventTitle, titleCore, validateAll, validateExtracted } from '../src/collector/validate.js';
 import { createPageFetcher } from '../src/collector/fetchPage.js';
 import { isOpenDay, nextOpenDay, parseClosedDates, parseHours } from '../src/core/schedule.js';
 import { normalizeLegacyDraft } from '../src/core/handlers/admin.js';
@@ -28,6 +28,8 @@ import { runApproveGeocodeChecks } from './approveGeocodeChecks.js';
 import { sanitizePayload } from '../src/core/sanitize.js';
 import type { EventRecord, SourceSite } from '../src/core/types.js';
 import { phoneDigitsIn, pickInquiryPhone } from '../src/collector/detailPhone.js';
+import { saysCancelled, withoutCancelWords } from '../src/collector/cancelWords.js';
+import { listLines, listStatus } from '../src/collector/sourceSweep.js';
 
 const TODAY = '2026-11-09';
 const base = { isEvent: true, eventType: 'festival', title: '秋まつり', startDate: '2026-11-20', endDate: '2026-11-21', locationName: '松山城', description: '家族で楽しむ秋のお祭り', confidence: 0.9 };
@@ -498,6 +500,146 @@ await check('runCollection: 同じサイトの同じ催し(開始日・名前の
     assert.deepEqual(fetched, ['https://example.jp/cal', 'https://example.jp/circus.html']);
     assert.equal((await tables.events.get('evt_b'))?.contactPhone, '050-1793-6363');
     assert.equal(run3.eventsUpdated, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('中止・延期の判定: 告知は中止、「雨天中止」「中止の場合は」のような条件つきは中止にしない', () => {
+  assert.ok(saysCancelled('【中止】第50回宇和島市吉田町マラソン大会'));
+  assert.ok(saysCancelled('喜光地未来づくり土曜夜市の開催を延期します'));
+  assert.ok(saysCancelled('おはなし会(中止)'));
+  assert.ok(!saysCancelled('せとうちみなとマルシェ(雨天中止)'));
+  assert.ok(!saysCancelled('荒天の場合は延期します'));
+  assert.ok(!saysCancelled('中止の場合はホームページでお知らせします'));
+  assert.ok(!saysCancelled('林野火災アラート時は中止'));
+  assert.ok(!saysCancelled('【締切を12月17日まで延長!】ちびっこ駅伝大会'));
+  assert.equal(withoutCancelWords('【中止】第50回宇和島市吉田町マラソン大会'), '第50回宇和島市吉田町マラソン大会');
+  assert.equal(titleCore(withoutCancelWords('西条市うちぬきマラソン大会の開催中止について')), titleCore('西条市うちぬきマラソン大会'));
+  assert.equal(validateExtracted({ ...base, title: '【中止】秋まつり' }, TODAY).ok && (validateExtracted({ ...base, title: '【中止】秋まつり' }, TODAY) as { event: { cancelled: boolean } }).event.cancelled, true);
+  assert.equal((validateExtracted({ ...base, cancelled: true }, TODAY) as { event: { cancelled: boolean } }).event.cancelled, true);
+  assert.equal((validateExtracted(base, TODAY) as { event: { cancelled: boolean } }).event.cancelled, false);
+});
+
+await check('一覧のページでの様子: 名前がある / 同じ行に中止 / 名前が無い(丸括弧の「(中止)」は残し、「(雨天中止)」は無視)', () => {
+  const lines = listLines('本文\n2026年12月1日更新第71回大洲市寒中水泳大会」の開催について [https://x.jp/1.html]\n【中止】ピップスおはなし会\nマルシェ(雨天中止)\n大会(中止) 12月20日');
+  assert.equal(listStatus(lines, '第71回大洲市寒中水泳大会'), 'present');
+  assert.equal(listStatus(lines, '【図書館】ピップスおはなし会'), 'cancelled');
+  assert.equal(listStatus(lines, 'マルシェ'), 'present', '4文字未満は照合しない(残す)');
+  assert.equal(listStatus(lines, 'せとうちみなとマルシェ'), 'absent');
+  assert.equal(listStatus(listLines('みなとマルシェ交流会(雨天中止)'), 'みなとマルシェ交流会'), 'present');
+  assert.equal(listStatus(listLines('第3回 子ども大会(中止)'), '第3回子ども大会'), 'cancelled');
+});
+
+await check('runCollection: 中止の告知・出典から消えた・詳細ページが404のイベントは隠す。お知らせから押し出されただけのものは残す', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-cancel-'));
+  try {
+    const tables = createLocalTables(dir);
+    const site: SourceSite = {
+      siteId: 'sc', name: '西条市 イベント一覧', url: 'https://example.jp/list', fetchType: 'html', permissionType: 'public', permissionNote: '',
+      enabled: true, lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: '2026-11-01T00:00:00Z',
+    };
+    await tables.sourceSites.put(site);
+    const mk = (eventId: string, title: string, startDate: string, sourceUrl: string): EventRecord => ({
+      eventId, title, description: null, locationName: null, latitude: null, longitude: null, startDate, endDate: startDate, category: 'other',
+      imageKey: null, imageUrl: null, source: 'ai_collected', sourceSiteId: 'sc', sourceUrl, displayDeadline: startDate,
+      completeness: 'partial', missingFields: [], createdAt: '2026-11-10T00:00:00Z', updatedAt: '2026-11-10T00:00:00Z',
+      detailCheckedAt: '2026-11-19T00:00:00Z',
+    });
+    const D = 'https://example.jp/';
+    await tables.events.put(mk('e_cancel_ai', '冬のあそび広場', '2026-12-05', `${D}play.html`)); // AI が中止と返す
+    await tables.events.put(mk('e_cancel_list', 'クリスマスおはなし会', '2026-12-20', `${D}story.html`)); // 一覧に「【中止】」
+    await tables.events.put(mk('e_gone_list', '親子たこあげ大会', '2026-12-10', 'https://example.jp/list')); // 一覧から消え、詳細ページも無い
+    await tables.events.put(mk('e_gone_404', '親子クッキング教室', '2026-12-12', `${D}cook.html`)); // 一覧から消え、詳細ページが404
+    await tables.events.put(mk('e_cancel_detail', '冬の星空観察会', '2026-12-14', `${D}star.html`)); // 一覧から消え、詳細の見出しに中止
+    await tables.events.put(mk('e_pushed', 'うちぬきマラソン大会', '2026-12-20', `${D}marathon.html`)); // 一覧から押し出されただけ
+    await tables.events.put(mk('e_kept', '子ども将棋大会', '2026-12-21', `${D}shogi.html`)); // 一覧にある(AI は返さなかった)
+    const list = '本文\n冬のあそび広場は中止します [https://example.jp/play.html]\n【中止】クリスマスおはなし会 [https://example.jp/story.html]\n子ども将棋大会 [https://example.jp/shogi.html]\n雪あそびフェスタ [https://example.jp/snow.html]';
+    const pages: Record<string, string> = {
+      'https://example.jp/list': `<p>${list.replace(/\n/g, '</p><p>')}</p>`,
+      'https://example.jp/star.html': '<title>【中止】冬の星空観察会 - 西条市</title><p>本文</p><p>冬の星空観察会は、中止します。</p>',
+      'https://example.jp/marathon.html': '<title>うちぬきマラソン大会 - 西条市</title><p>本文</p><p>雨天の場合は中止します</p>',
+      'https://example.jp/snow.html': '<p>問合先</p><p>観光振興係 0897-52-1690</p>',
+    };
+    const fetchPage: CollectServices['fetchPage'] = async (url) => {
+      if (!(url in pages)) throw new CollectError('fetch', 'HTTP 404 が返りました', 404);
+      return { url, contentType: 'text/html', body: pages[url]! };
+    };
+    const ev = (title: string, startDate: string, url: string, cancelled = false) =>
+      ({ isEvent: true, eventType: 'other', title, startDate, endDate: startDate, locationName: '', description: '', confidence: 0.9, sourceDetailUrl: url, contactPhone: '', cancelled });
+    const services: CollectServices = {
+      fetchPage,
+      extract: async () => [
+        ev('冬のあそび広場', '2026-12-05', `${D}play.html`, true),
+        ev('【中止】新春こま回し大会', '2027-01-05', ''), // 既存に無い中止の告知は載せない
+        ev('雪あそびフェスタ', '2026-12-27', `${D}snow.html`),
+      ],
+      geocode: async () => null,
+      geminiCalls: () => 1,
+      now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000,
+      setCallLimit: () => undefined,
+      maxRunMs: 60 * 60 * 1000,
+    };
+    await runCollection(tables, services);
+    const byId = new Map((await tables.events.scan()).map((e) => [e.eventId, e]));
+    const reason = (id: string) => byId.get(id)?.sourceHidden?.reason ?? null;
+    assert.deepEqual(
+      ['e_cancel_ai', 'e_cancel_list', 'e_gone_list', 'e_gone_404', 'e_cancel_detail', 'e_pushed', 'e_kept'].map(reason),
+      ['cancelled', 'cancelled', 'removed', 'removed', 'cancelled', null, null],
+    );
+    assert.ok(![...byId.values()].some((e) => e.title.includes('こま回し')), '中止の告知を新しいイベントとして載せてしまった');
+    const snow = [...byId.values()].find((e) => e.title === '雪あそびフェスタ');
+    assert.equal(snow?.contactPhone, '0897-52-1690');
+    assert.deepEqual((await tables.sourceSites.get('sc'))?.lastResult?.hiddenBySource, { cancelled: 3, removed: 2 });
+
+    // 一般の画面からは消え、予定に入れていた人には「中止」と出る
+    const rt = await createLocalRuntime({ LOCAL_DATA_DIR: dir });
+    const session = await rt.auth.issueGuest();
+    await tables.reservations.put({ userId: session.userId, reservationId: 'r1', eventId: 'e_cancel_ai', eventTitle: '冬のあそび広場', reservedDate: '2026-12-05', status: 'active', createdAt: '2026-11-15T00:00:00Z' });
+    await tables.reservations.put({ userId: session.userId, reservationId: 'r2', eventId: 'e_gone_404', eventTitle: '親子クッキング教室', reservedDate: '2026-12-12', status: 'active', createdAt: '2026-11-15T00:00:00Z' });
+    await tables.reservations.put({ userId: session.userId, reservationId: 'r3', eventId: 'e_kept', eventTitle: '子ども将棋大会', reservedDate: '2026-12-21', status: 'active', createdAt: '2026-11-15T00:00:00Z' });
+    const body = (r: { body?: unknown }) => (typeof r.body === 'string' ? JSON.parse(r.body) : r.body) as { data: Record<string, unknown>[] | Record<string, unknown> };
+    const req = (path: string, query: Record<string, string> = {}) => handle({ method: 'GET', path, query, headers: {}, userId: session.userId }, rt.deps);
+    const listed = (body(await req('/events', { limit: '50' })).data as { eventId: string }[]).map((e) => e.eventId);
+    assert.ok(listed.includes('e_kept') && !listed.includes('e_cancel_ai') && !listed.includes('e_gone_404'), listed.join());
+    assert.equal((await req('/events/e_cancel_list')).status, 404);
+    const rsv = body(await req('/reservations')).data as { reservationId: string; eventNotice: string | null; dayClosed: boolean }[];
+    assert.deepEqual(rsv.map((r) => [r.reservationId, r.eventNotice, r.dayClosed]), [['r1', 'cancelled', true], ['r2', 'ended', true], ['r3', null, false]]);
+
+    // 中止は、一覧に中止の印が無くなって AI がまた返しても戻さない。一覧から消えて隠したものは、また載れば戻す
+    const back = list.replace('冬のあそび広場は中止します', '冬のあそび広場').replace('子ども将棋大会', '親子たこあげ大会');
+    pages['https://example.jp/list'] = `<p>${back.replace(/\n/g, '</p><p>')}</p>`;
+    await tables.sourceSites.put({ ...(await tables.sourceSites.get('sc'))!, lastCollectedAt: null });
+    await runCollection(tables, { ...services, extract: async () => [ev('冬のあそび広場', '2026-12-05', `${D}play.html`), ev('親子たこあげ大会', '2026-12-10', '')] });
+    assert.equal((await tables.events.get('e_cancel_ai'))?.sourceHidden?.reason, 'cancelled');
+    assert.equal((await tables.events.get('e_gone_list'))?.sourceHidden, undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await check('出典から消えたものが半分を超えるときは、ページの作りが変わったとみなして隠さない', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ehime-collect-guard-'));
+  try {
+    const tables = createLocalTables(dir);
+    await tables.sourceSites.put({
+      siteId: 'sg', name: 'g', url: 'https://example.jp/g', fetchType: 'html', permissionType: 'public', permissionNote: '',
+      enabled: true, lastCollectedAt: null, lastResult: null, lastContentHash: null, createdAt: '2026-11-01T00:00:00Z',
+    });
+    for (const [i, t] of ['あおぞらマルシェ', 'こども音楽会', '親子工作教室', 'ふれあい動物園'].entries()) {
+      await tables.events.put({
+        eventId: `g${i}`, title: t, description: null, locationName: null, latitude: null, longitude: null, startDate: '2026-12-10', endDate: '2026-12-10',
+        category: 'other', imageKey: null, imageUrl: null, source: 'ai_collected', sourceSiteId: 'sg', sourceUrl: 'https://example.jp/g',
+        displayDeadline: '2026-12-10', completeness: 'partial', missingFields: [], createdAt: '2026-11-10T00:00:00Z',
+      });
+    }
+    await runCollection(tables, {
+      fetchPage: async (url) => ({ url, contentType: 'text/html', body: '<p>本文</p><p>ただいまメンテナンス中です</p>' }),
+      extract: async () => [], geocode: async () => null, geminiCalls: () => 1, now: () => new Date('2026-11-20T03:00:00Z'),
+      dailyBudget: 1000, setCallLimit: () => undefined, maxRunMs: 60 * 60 * 1000,
+    });
+    assert.ok((await tables.events.scan()).every((e) => !e.sourceHidden));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
